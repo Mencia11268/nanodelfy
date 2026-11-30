@@ -3,6 +3,14 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning [SemVer](https://semver.org/).
 
+## [1.3.1] — 2026-11-30
+
+### Changed
+
+- "Recurrent deletions: junction sequence" chart: only junctions seen in
+  at least 6 reads are displayed (below that, they are likely noise and
+  cluttered the chart). They are still counted in the classification.
+
 ## [1.3.0] — 2026-11-30
 
 ### Changed

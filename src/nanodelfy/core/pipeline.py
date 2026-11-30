@@ -12,6 +12,11 @@ from .microindel import (run_microindel_analysis, parse_guides,
 from .frt import analyze_frt
 
 
+# Minimum number of reads for a recurrent deletion junction to be shown
+# in the web chart "Recurrent deletions: junction sequence".
+_MIN_JUNCTION_DISPLAY_READS = 6
+
+
 def run_full_pipeline(
     job_dir: Path,
     fastq_path: Path,
@@ -308,6 +313,10 @@ def run_full_pipeline(
             # alignment, e.g. partial reads) the variant cannot be drawn:
             # left out of the chart (still counted in the classification)
             if not d.get("pattern"):
+                continue
+            # only recurrent junctions are shown in the chart: those seen
+            # in at least 6 reads (below that, they are likely noise)
+            if d.get("n", 0) < _MIN_JUNCTION_DISPLAY_READS:
                 continue
             item = {**d, **_flanks(d)}      # may adjust start/end/length
             g5, g3 = _nearest_guide(item["start"]), _nearest_guide(item["end"])
