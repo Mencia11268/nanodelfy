@@ -54,5 +54,5 @@ def test_build_edited_reference_with_latin1_fasta(tmp_path):
 def test_non_fasta_file_gives_clear_error(tmp_path):
     bad = tmp_path / "not_fasta.txt"
     bad.write_bytes(b"\xd2\x43\x47\x54 texto sin cabecera")
-    with pytest.raises(ValueError, match="no parece un FASTA"):
+    with pytest.raises(ValueError, match="does not look like a valid FASTA"):
         parse_first_fasta_record(bad)

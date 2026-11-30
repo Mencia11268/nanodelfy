@@ -72,7 +72,7 @@ def test_varios_fastq_en_un_trabajo(tmp_path):
     for m in muestras:
         res = m["result"]
         assert res["classification"]["summary"], "sin resumen de clasificación"
-        assert res["deletion_view"]["deleciones"], "sin deleciones recurrentes"
+        assert res["deletion_view"]["deletions"], "sin deleciones recurrentes"
 
     # descargas por muestra (prefijo s<índice>_) y zip global
     r = client.get(f"/api/download/{job_id}/s0_excel")

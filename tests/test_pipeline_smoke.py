@@ -134,37 +134,37 @@ def test_pipeline_end_to_end(mini_dataset, tmp_path):
     dv = res.get("deletion_view")
     assert dv, "deletion_view debe estar presente con lecturas DEL"
     assert dv["ref_len"] == WT_LEN
-    assert dv["esperada"] == {"start": DEL_START - 1, "end": DEL_END}
-    assert dv["deleciones"], "debe haber al menos una deleción recurrente"
-    top = dv["deleciones"][0]
+    assert dv["expected"] == {"start": DEL_START - 1, "end": DEL_END}
+    assert dv["deletions"], "debe haber al menos una deleción recurrente"
+    top = dv["deletions"][0]
     assert top["n"] >= 0.7 * len(edits), \
         f"la deleción esperada no agrupa las lecturas editadas: {top['n']}"
     # breakpoints consolidados cerca de los esperados (±15 nt)
     assert abs(top["start"] - (DEL_START - 1)) <= 15
     assert abs(top["end"] - DEL_END) <= 15
-    assert dv["cortes"], "falta la lista de cortes de guía"
-    assert "test" in dv["cortes"][0]["sitio"], "falta el corte de la guía"
+    assert dv["cuts"], "falta la lista de cortes de guía"
+    assert "test" in dv["cuts"][0]["site"], "falta el corte de la guía"
     # flancos de la unión: segmentos que cubren 30 nt de referencia cada uno
-    for lado in ("flanco5", "flanco3"):
-        segs = top[lado]
-        assert segs, f"faltan segmentos en {lado}"
+    for side in ("flank5", "flank3"):
+        segs = top[side]
+        assert segs, f"missing segments in {side}"
         tipos = {s["t"] for s in segs}
-        assert tipos <= {"m", "d", "i"}, f"tipos raros en {lado}: {tipos}"
+        assert tipos <= {"m", "d", "i"}, f"odd segment types in {side}: {tipos}"
         cubierto = sum(len(s["seq"]) for s in segs if s["t"] != "i")
-        assert cubierto == 30, f"{lado} no cubre 30 nt: {cubierto}"
-    assert top["flanco5"][0]["t"] == "m"      # el flanco empieza con bases comunes
-    assert top["ins_union"] in ("",) or isinstance(top["ins_union"], str)
+        assert cubierto == 30, f"{side} does not cover 30 nt: {cubierto}"
+    assert top["flank5"][0]["t"] == "m"      # el flanco empieza con bases comunes
+    assert top["junction_insertion"] in ("",) or isinstance(top["junction_insertion"], str)
     assert "pattern" not in top                # interno: no debe ir al JSON
 
     # 5. Alelos recurrentes por guía (para el gráfico de secuencia web)
     ad = res["microindels"]["alleles_display"]
     assert ad, "debe haber alelos recurrentes en la guía sintética"
     bloque = ad[0]
-    assert 0 <= bloque["corte_rel"] < len(bloque["ref"])
-    for alelo in bloque["alelos"]:
-        assert alelo["n_lecturas"] >= 3
-        tipos = {s["t"] for s in alelo["segmentos"]}
+    assert 0 <= bloque["cut_rel"] < len(bloque["ref"])
+    for alelo in bloque["alleles"]:
+        assert alelo["n_reads"] >= 3
+        tipos = {s["t"] for s in alelo["segments"]}
         assert tipos <= {"m", "d", "i"}
         # los segmentos m+d deben cubrir la ventana de referencia
-        cubierto = sum(len(s["seq"]) for s in alelo["segmentos"] if s["t"] != "i")
+        cubierto = sum(len(s["seq"]) for s in alelo["segments"] if s["t"] != "i")
         assert cubierto == len(bloque["ref"])

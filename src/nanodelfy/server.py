@@ -1,4 +1,4 @@
-"""Servidor FastAPI: rutas web + API JSON para lanzar y consultar trabajos."""
+"""FastAPI server: web routes + JSON API to launch and poll jobs."""
 from __future__ import annotations
 import os, re, uuid, shutil, traceback, threading, json
 from pathlib import Path
@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from .core.pipeline import run_full_pipeline
 
 
-# --------- rutas de almacenamiento -----------------------------------------
+# --------- storage paths ----------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 WORK_DIR = Path(os.environ.get("NANODEL_WORK_DIR",
                                Path.cwd() / "uploads")).resolve()
@@ -23,7 +23,7 @@ app = FastAPI(title="nanodelfy")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
-# Estado en memoria de los trabajos lanzados (no persistente)
+# In-memory state of launched jobs (not persistent)
 JOBS: Dict[str, Dict[str, Any]] = {}
 
 
@@ -33,7 +33,7 @@ def _safe_sample_name(name: str) -> str:
 
 
 # ============================================================
-# Rutas web
+# Web routes
 # ============================================================
 
 @app.get("/", response_class=HTMLResponse)
@@ -44,7 +44,7 @@ def index(request: Request):
 @app.get("/job/{job_id}", response_class=HTMLResponse)
 def job_page(request: Request, job_id: str):
     if job_id not in JOBS:
-        raise HTTPException(404, "Trabajo no encontrado")
+        raise HTTPException(404, "Job not found")
     return templates.TemplateResponse(
         request, "job.html",
         {"job_id": job_id, "job": JOBS[job_id]},
@@ -83,73 +83,73 @@ async def api_run(
     microindel_max_indel: int = Form(50),
     microindel_large_del_threshold: int = Form(100),
 ):
-    # Validaciones rápidas
-    def _coord(valor: str, nombre: str):
-        valor = (valor or "").strip()
-        if not valor:
+    # Quick validations
+    def _coord(value: str, name: str):
+        value = (value or "").strip()
+        if not value:
             return None
         try:
-            n = int(valor)
+            n = int(value)
         except ValueError:
-            raise HTTPException(400, f"{nombre} debe ser un número entero.")
+            raise HTTPException(400, f"{name} must be an integer.")
         if n < 1:
-            raise HTTPException(400, f"{nombre} debe ser >= 1 (1-based).")
+            raise HTTPException(400, f"{name} must be >= 1 (1-based).")
         return n
 
-    del_start = _coord(deletion_start, "Inicio de la deleción")
-    del_end = _coord(deletion_end, "Fin de la deleción")
+    del_start = _coord(deletion_start, "Deletion start")
+    del_end = _coord(deletion_end, "Deletion end")
     if (del_start is None) != (del_end is None):
-        raise HTTPException(400, "Indica ambas coordenadas de la deleción "
-                                  "o ninguna (se calculan desde las guías).")
+        raise HTTPException(400, "Provide both deletion coordinates or "
+                                  "neither (they are derived from the guides).")
     if del_start is not None and del_end <= del_start:
-        raise HTTPException(400, "Coordenadas inválidas: end debe ser mayor "
-                                 "que start (1-based).")
+        raise HTTPException(400, "Invalid coordinates: end must be greater "
+                                 "than start (1-based).")
     if del_start is None and not (guides or "").strip():
-        raise HTTPException(400, "Sin coordenadas de la deleción necesitas "
-                                  "al menos dos guías para calcularlas "
-                                  "automáticamente.")
+        raise HTTPException(400, "Without deletion coordinates you need at "
+                                  "least two guides to derive them "
+                                  "automatically.")
 
     job_id = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:6]
     job_dir = WORK_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
 
-    def _nombre_desde_archivo(filename: str) -> str:
-        """Nombre de muestra a partir del archivo (sin extensión fastq)."""
-        nombre = (filename or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    def _name_from_file(filename: str) -> str:
+        """Sample name from the file (without the fastq extension)."""
+        name = (filename or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
         for suf in (".fastq.gz", ".fq.gz", ".fastq", ".fq"):
-            if nombre.lower().endswith(suf):
-                nombre = nombre[: -len(suf)]
+            if name.lower().endswith(suf):
+                name = name[: -len(suf)]
                 break
-        return _safe_sample_name(nombre)
+        return _safe_sample_name(name)
 
-    # Varios FASTQ en la misma petición: una muestra por archivo, con las
-    # mismas condiciones. El nombre de cada muestra sale de su archivo.
-    muestras = []          # [(nombre, ruta_fastq)]
-    vistos = {}
+    # Several FASTQs in one request: one sample per file, all with the
+    # same conditions. Each sample is named after its file.
+    samples = []          # [(name, fastq_path)]
+    seen = {}
     for f in fastq:
         fastq_name = f.filename or "input.fastq.gz"
         if not fastq_name.endswith((".fastq", ".fastq.gz", ".fq", ".fq.gz")):
-            raise HTTPException(400, "El archivo de lecturas debe ser FASTQ "
+            raise HTTPException(400, "The reads file must be a FASTQ "
                                       "(.fastq/.fastq.gz/.fq/.fq.gz).")
-        nombre = _nombre_desde_archivo(fastq_name)
-        vistos[nombre] = vistos.get(nombre, 0) + 1
-        if vistos[nombre] > 1:
-            nombre = f"{nombre}_{vistos[nombre]}"
-        fastq_path = job_dir / f"input_{len(muestras)}_{nombre}.fastq"
+        name = _name_from_file(fastq_name)
+        seen[name] = seen.get(name, 0) + 1
+        if seen[name] > 1:
+            name = f"{name}_{seen[name]}"
+        fastq_path = job_dir / f"input_{len(samples)}_{name}.fastq"
         with open(fastq_path, "wb") as out:
             shutil.copyfileobj(f.file, out)
-        muestras.append((nombre, fastq_path))
-    if not muestras:
-        raise HTTPException(400, "Sube al menos un archivo FASTQ.")
+        samples.append((name, fastq_path))
+    if not samples:
+        raise HTTPException(400, "Upload at least one FASTQ file.")
 
     wt_path = job_dir / "amplicon_WT_input.fa"
     with open(wt_path, "wb") as f:
         shutil.copyfileobj(wt_fasta.file, f)
 
-    # Etiqueta del análisis (cabecera): la escrita en el formulario, o el
-    # nombre de la única muestra / "varias muestras" si se dejó vacía
+    # Analysis label (header): the one typed in the form, or the single
+    # sample's name / "multiple_samples" if left empty
     label = _safe_sample_name(sample_name) if (sample_name or "").strip() else (
-        muestras[0][0] if len(muestras) == 1 else "varias_muestras")
+        samples[0][0] if len(samples) == 1 else "multiple_samples")
     sample_name = label
 
     params = {
@@ -182,7 +182,7 @@ async def api_run(
         "sample_name": sample_name,
         "status": "running",
         "progress": 0,
-        "stage": "Iniciando",
+        "stage": "Starting",
         "log": [],
         "result": None,
         "error": None,
@@ -200,34 +200,34 @@ async def api_run(
         job["stage"] = s
 
     def _worker():
-        n = len(muestras)
+        n = len(samples)
         try:
-            resultados = []
-            for i, (nombre, fastq_path) in enumerate(muestras):
-                def _log_m(msg, _n=nombre):
+            results = []
+            for i, (name, fastq_path) in enumerate(samples):
+                def _log_m(msg, _n=name):
                     _log(f"[{_n}] {msg}")
 
-                def _set_progress_m(p, s, _i=i, _n=nombre, _n_total=n):
-                    # progreso global: fracción de muestras terminadas +
-                    # fracción de la muestra en curso
+                def _set_progress_m(p, s, _i=i, _n=name, _n_total=n):
+                    # global progress: fraction of finished samples plus
+                    # the fraction of the current sample
                     job["progress"] = int(100 * (_i + p / 100) / _n_total)
-                    job["stage"] = f"Muestra {_i + 1}/{_n_total} · {_n}: {s}"
+                    job["stage"] = f"Sample {_i + 1}/{_n_total} · {_n}: {s}"
 
-                _log(f"=== Muestra {i + 1}/{n}: {nombre} ===")
+                _log(f"=== Sample {i + 1}/{n}: {name} ===")
                 sub = run_full_pipeline(
-                    job_dir=job_dir / "samples" / f"{i:02d}_{nombre}",
+                    job_dir=job_dir / "samples" / f"{i:02d}_{name}",
                     fastq_path=fastq_path,
                     wt_fasta_path=wt_path,
-                    sample_name=nombre,
+                    sample_name=name,
                     params=params,
                     log=_log_m,
                     set_progress=_set_progress_m,
                 )
-                resultados.append({"name": nombre, "result": sub})
-            job["result"] = {"samples": resultados}
+                results.append({"name": name, "result": sub})
+            job["result"] = {"samples": results}
             job["status"] = "done"
             job["progress"] = 100
-            job["stage"] = "Completado"
+            job["stage"] = "Completed"
         except Exception as e:
             job["status"] = "error"
             job["error"] = f"{type(e).__name__}: {e}"
@@ -241,7 +241,7 @@ async def api_run(
 @app.get("/api/job/{job_id}")
 def api_job(job_id: str):
     if job_id not in JOBS:
-        raise HTTPException(404, "Trabajo no encontrado")
+        raise HTTPException(404, "Job not found")
     return JOBS[job_id]
 
 
@@ -249,28 +249,28 @@ def api_job(job_id: str):
 def api_download(job_id: str, kind: str):
     job = JOBS.get(job_id)
     if not job:
-        raise HTTPException(404, "Trabajo no encontrado")
+        raise HTTPException(404, "Job not found")
     if job["status"] != "done":
-        raise HTTPException(400, "El trabajo aún no ha terminado")
+        raise HTTPException(400, "The job has not finished yet")
 
     if kind == "all":
-        """Zip con todos los resultados del trabajo (una sola descarga)."""
+        """Zip with all the job results (a single download)."""
         import zipfile
         job_dir = Path(job["job_dir"])
-        zip_path = job_dir / f"{job['sample_name']}_resultados.zip"
+        zip_path = job_dir / f"{job['sample_name']}_results.zip"
         if not zip_path.exists():
-            # nuevo formato: una subcarpeta por muestra bajo samples/;
-            # formato antiguo: todo en results/
-            muestras_dir = job_dir / "samples"
+            # new format: one subfolder per sample under samples/;
+            # old format: everything in results/
+            samples_dir = job_dir / "samples"
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                raiz = muestras_dir if muestras_dir.is_dir() else job_dir / "results"
-                for p in sorted(raiz.rglob("*")):
+                root = samples_dir if samples_dir.is_dir() else job_dir / "results"
+                for p in sorted(root.rglob("*")):
                     if p.is_file():
-                        zf.write(p, p.relative_to(raiz.parent))
+                        zf.write(p, p.relative_to(root.parent))
         return FileResponse(zip_path, filename=zip_path.name,
                             media_type="application/zip")
 
-    # nuevo formato multi-muestra: kind = "s<índice>_<tipo>"
+    # new multi-sample format: kind = "s<index>_<type>"
     result = job["result"] or {}
     m = re.match(r"^s(\d+)_(.+)$", kind)
     if m and isinstance(result.get("samples"), list):
@@ -278,19 +278,19 @@ def api_download(job_id: str, kind: str):
         try:
             files = result["samples"][idx]["result"]["files"]
         except (IndexError, KeyError, TypeError):
-            raise HTTPException(404, f"Muestra desconocida en el trabajo: {kind}")
+            raise HTTPException(404, f"Unknown sample in the job: {kind}")
     elif isinstance(result.get("samples"), list):
-        # formato nuevo sin índice: no válido
-        raise HTTPException(404, f"Tipo de archivo desconocido: {kind} "
-                                 "(indica la muestra: s0_, s1_, ...)")
+        # new format without index: not valid
+        raise HTTPException(404, f"Unknown file type: {kind} "
+                                 "(specify the sample: s0_, s1_, ...)")
     else:
         files = result.get("files", {})
         sub_kind = kind
     if sub_kind not in files:
-        raise HTTPException(404, f"Tipo de archivo desconocido: {kind}")
+        raise HTTPException(404, f"Unknown file type: {kind}")
     path = Path(files[sub_kind])
     if not path.exists():
-        raise HTTPException(404, "Archivo no encontrado en disco")
+        raise HTTPException(404, "File not found on disk")
     media = "application/octet-stream"
     if path.suffix == ".tsv":
         media = "text/tab-separated-values"

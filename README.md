@@ -2,49 +2,50 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24498244.svg)](https://doi.org/10.5281/zenodo.24498244)
 
-**nanodelfy** (de *NanoDel*, su desarrollo original) clasifica lecturas largas
-(Nanopore/PacBio) de amplicones CRISPR con deleciones grandes entre dos puntos
-de corte, con soporte para **Cas9 y Cas12a**, amplicones de cualquier tamaño y
-deleciones desde ~120 pb hasta varios kb.
+**nanodelfy** (from *NanoDel*, its original development) classifies long reads
+(Nanopore/PacBio) of CRISPR amplicons with large deletions between two cut
+points, with support for **Cas9 and Cas12a**, amplicons of any size and
+deletions from ~120 bp up to several kb.
 
-nanodelfy nace de la unificación de las dos versiones de la app NanoDel
-desarrolladas para los amplicones AESC7 y MmC7 (deleciones FRT-FRT), ahora
-generalizada para que cualquier laboratorio pueda analizar sus propios
-amplicones.
+nanodelfy was born from the unification of the two versions of the NanoDel app
+developed for the AESC7 and MmC7 amplicons (FRT-FRT deletions), now
+generalized so that any laboratory can analyze its own amplicons.
 
-- Dos referencias: solo necesitas el FASTA del amplicón **WT**; nanodelfy genera la
-  referencia EDIT (amplicón con la deleción esperada) automáticamente.
-- Clasificación por lectura: WT, deleción exacta, deleción extendida, deleción con
-  inserción, inversión, lecturas truncadas (no informativas)...
-- Microindels alrededor de los cortes de las guías, con reglas específicas de
-  Cas9 (PAM NGG, corte romo) y Cas12a (PAM TTTV, corte escalonado).
-- Dos interfaces: **web local** (arrastra y suelta tu FASTQ) y **CLI**
-  reproducible (`nanodelfy run`), con presets JSON.
+- Two references: you only need the **WT** amplicon FASTA; nanodelfy
+  generates the EDIT reference (amplicon with the expected deletion)
+  automatically.
+- Per-read classification: WT, exact deletion, extended deletion, deletion
+  with insertion, inversion, truncated reads (non-informative)...
+- Microindels around guide cuts, with nuclease-specific rules for
+  Cas9 (NGG PAM, blunt cut) and Cas12a (TTTV PAM, staggered cut).
+- Two interfaces: **local web** (drag and drop your FASTQ) and a
+  reproducible **CLI** (`nanodelfy run`), with JSON presets.
+- Interface language: English by default, with an ES/EN toggle button in the
+  web interface (the choice is remembered in your browser).
 
-## Versión web alojada (sin instalación)
+## Hosted web version (no installation)
 
-Puedes usar la interfaz web de nanodelfy sin instalar nada, desplegándola
-gratis en tu propia cuenta de Render (no requiere tarjeta; el servicio se
-duerme tras 15 minutos de inactividad y despierta solo al recibir una
-visita):
+You can use the nanodelfy web interface without installing anything, by
+deploying it for free on your own Render account (no credit card required;
+the service sleeps after 15 minutes of inactivity and wakes up on its own
+when visited):
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Mencia11268/nanodelfy)
 
-Pulsa el botón, crea una cuenta gratuita (o inicia sesión), confirma el
-plan gratuito y espera unos minutos a que se construya. Obtendrás una URL
-pública tipo `https://nanodelfy-xxxx.onrender.com` lista para compartir con
-otros usuarios. Sube las muestras en formato `.fastq.gz` (comprimido) para
-minimizar el tiempo de subida.
+Click the button, create a free account (or sign in), confirm the free plan
+and wait a few minutes for the build. You will get a public URL like
+`https://nanodelfy-xxxx.onrender.com` ready to share with other users.
+Upload samples as `.fastq.gz` (compressed) to minimize upload time.
 
-## Instalación
+## Installation
 
-Requisitos: Python 3.10 o superior.
+Requirements: Python 3.10 or higher.
 
 ```bash
-pip install nanodelfy          # desde PyPI (cuando se publique)
+pip install nanodelfy          # from PyPI (when published)
 ```
 
-Desde el código fuente (este repositorio):
+From source (this repository):
 
 ```bash
 git clone https://github.com/Mencia11268/nanodelfy.git
@@ -52,215 +53,219 @@ cd nanodelfy
 pip install .
 ```
 
-Dependencias: `mappy` (alineador minimap2 para Python), `biopython`, `pandas`,
-`openpyxl`, `fastapi`, `uvicorn`. La escritura de BAM es en Python puro (no
-necesita samtools ni pysam).
+Dependencies: `mappy` (the minimap2 aligner for Python), `biopython`,
+`pandas`, `openpyxl`, `fastapi`, `uvicorn`. BAM writing is pure Python (no
+samtools or pysam needed).
 
-En **Windows**, `mappy` no tiene binarios precompilados: usa el subsistema WSL
-(o conda) para instalar nanodelfy.
+On **Windows**, `mappy` has no precompiled binaries: use the WSL subsystem
+(or conda) to install nanodelfy.
 
-## Inicio rápido
+## Quick start
 
-### Interfaz web
+### Web interface
 
 ```bash
-nanodelfy web            # abre http://127.0.0.1:8765
+nanodelfy web            # opens http://127.0.0.1:8765
 ```
 
-Sube tu FASTQ y el FASTA del amplicón WT, indica las coordenadas de la deleción
-esperada (o deja que las calculen las guías) y pulsa Ejecutar. Puedes seleccionar
-varios FASTQ en la misma petición: se analizan todos con las mismas condiciones,
-cada muestra toma el nombre de su archivo y la página de resultados incluye
-pestañas por muestra y una tabla comparativa.
+Upload your FASTQ and the WT amplicon FASTA, enter the expected deletion
+coordinates (or let the guides derive them) and press Analyze. You can select
+several FASTQ files in one request: they are all analyzed under the same
+conditions, each sample is named after its file, and the results page includes
+per-sample tabs and a comparison table.
 
-### Línea de comandos
+### Command line
 
 ```bash
 nanodelfy run \
-  --fastq muestra.fastq.gz \
+  --fastq sample.fastq.gz \
   --wt amplicon_WT.fa \
-  --out salida \
+  --out output \
   --del-start 1438 --del-end 1557 \
   --min-sv-deletion 100 \
-  --guides "guia1: CCGAAGTTCCTATTCTCTAG" \
+  --guides "guide1: CCGAAGTTCCTATTCTCTAG" \
   --nuclease cas9
 ```
 
-Con varios FASTQ (una muestra por archivo, mismas condiciones):
+With several FASTQ files (one sample per file, same conditions):
 
 ```bash
-nanodelfy run --fastq muestra_A.fastq muestra_B.fastq muestra_C.fastq \
-  --wt amplicon_WT.fa --out salida --del-start 1438 --del-end 1557
+nanodelfy run --fastq sample_A.fastq sample_B.fastq sample_C.fastq \
+  --wt amplicon_WT.fa --out output --del-start 1438 --del-end 1557
 ```
 
-O con un preset:
+Or with a preset:
 
 ```bash
-nanodelfy run --fastq muestra.fastq --wt amplicon_WT.fa --out salida \
+nanodelfy run --fastq sample.fastq --wt amplicon_WT.fa --out output \
   --preset $(python -c "import nanodelfy, pathlib; print(pathlib.Path(nanodelfy.__file__).parent / 'presets' / 'mmc7.json')")
 ```
 
-## Parámetros
+## Parameters
 
-Los mismos parámetros funcionan en la web (campos del formulario) y en el CLI.
+The same parameters work on the web (form fields) and in the CLI.
 
-| Parámetro | Por defecto | Descripción |
+| Parameter | Default | Description |
 |---|---|---|
-| `deletion_start`, `deletion_end` | obligatorio* | Coordenadas 1-based inclusivas de la deleción esperada sobre el amplicón WT. *Se pueden omitir si se introducen dos o más guías: la deleción esperada se calcula de los cortes de las guías según la nucleasa. |
-| `min_quality` | 10 | Calidad media mínima por lectura (Phred). Bájalo a 7 para datos ruidosos. |
-| `min_length`, `max_length` | 200 / 5000 | Longitud mínima/máxima de lectura tras el filtrado. Ajusta al rango esperado de tu amplicón (p. ej. 800-5000 para amplicones de ~3,9 kb). |
-| `breakpoint_tolerance` | 50 | Tolerancia (nt) para considerar una unión de deleción "exacta". |
-| `min_sv_deletion` | 1500 | Tamaño mínimo (nt) de la deleción estructural detectable. **Bájalo por debajo del tamaño de tu deleción**: 100 para deleciones de ~120 pb. |
-| `min_mapq` | 20 | MAPQ mínimo del alineamiento primario. |
-| `min_edit_ref_coverage` | 0.80 | Cobertura mínima de la referencia EDIT para aceptar una lectura como editada. |
-| `wt_min`, `wt_max` | auto (±4 %) | Ventana de longitud de lecturas "tipo WT". Si se omite, se deriva del tamaño del amplicón. |
-| `nhej_search_window` | 500 | Ventana de búsqueda de uniones NHEJ alrededor de cada breakpoint. |
-| `guides` | vacío | Guías, una por línea en formato `etiqueta: SECUENCIA` (ADN o ARN, U/T). Con dos o más guías se calcula además el tamaño teórico de la deleción (distancia entre los cortes, según la nucleasa), que se muestra en el gráfico de uniones junto a la diferencia (Δ) de cada variante observada. |
-| `nuclease` | cas9 | `cas9` (protospacer 20 nt, PAM NGG, corte romo 3 nt aguas arriba del PAM) o `cas12a` (protospacer 23-24 nt, PAM TTTV, nicks a 18 y 23 nt del extremo PAM-proximal). |
-| `microindel_window` | 20 | Ventana (nt) alrededor del corte para el análisis de microindels. |
-| `microindel_max_indel` | 50 | Indel máximo (nt) considerado microindel. |
-| `microindel_large_del_threshold` | 100 | Umbral (nt) entre microdeleción y deleción grande en las tablas de microindels. |
-| `frt_analysis` | auto | Módulo FRT opcional (análisis conservador de la región FRT, herencia MmC7). Auto = se activa si una guía es la FRT canónica. |
+| `deletion_start`, `deletion_end` | required* | 1-based inclusive coordinates of the expected deletion on the WT amplicon. *Can be omitted if two or more guides are provided: the expected deletion is derived from the guide cuts according to the nuclease. |
+| `min_quality` | 10 | Minimum mean quality per read (Phred). Lower it to 7 for noisy data. |
+| `min_length`, `max_length` | 200 / 5000 | Minimum/maximum read length after filtering. Adjust to the expected range of your amplicon (e.g. 800-5000 for ~3.9 kb amplicons). |
+| `breakpoint_tolerance` | 50 | Tolerance (nt) to consider a deletion junction "exact". |
+| `min_sv_deletion` | 1500 | Minimum size (nt) of the detectable structural deletion. **Lower it below your deletion size**: 100 for ~120 bp deletions. |
+| `min_mapq` | 20 | Minimum MAPQ of the primary alignment. |
+| `min_edit_ref_coverage` | 0.80 | Minimum coverage of the EDIT reference to accept a read as edited. |
+| `wt_min`, `wt_max` | auto (±4 %) | Length window of "WT-like" reads. If omitted, it is derived from the amplicon size. |
+| `nhej_search_window` | 500 | Search window for NHEJ junctions around each breakpoint. |
+| `guides` | empty | Guides, one per line in `label: SEQUENCE` format (DNA or RNA, U/T). With two or more guides the theoretical deletion size is also calculated (distance between cuts, according to the nuclease), shown in the junction chart next to the difference (Δ) of each observed variant. |
+| `nuclease` | cas9 | `cas9` (20 nt protospacer, NGG PAM, blunt cut 3 nt upstream of the PAM) or `cas12a` (23-24 nt protospacer, TTTV PAM, nicks at 18 and 23 nt from the PAM-proximal end). |
+| `microindel_window` | 20 | Window (nt) around the cut for the microindel analysis. |
+| `microindel_max_indel` | 50 | Maximum indel (nt) considered a microindel. |
+| `microindel_large_del_threshold` | 100 | Threshold (nt) between microdeletion and large deletion in the microindel tables. |
+| `frt_analysis` | auto | Optional FRT module (conservative analysis of the FRT region, MmC7 heritage). Auto = activated if one guide is the canonical FRT. |
 
-### Valores recomendados según el tamaño de la deleción
+### Recommended values by deletion size
 
-| Tamaño de deleción | `min_sv_deletion` | `breakpoint_tolerance` | Notas |
+| Deletion size | `min_sv_deletion` | `breakpoint_tolerance` | Notes |
 |---|---|---|---|
-| Grande (>1 kb, p. ej. FRT-FRT) | 1500 | 50 | Valores por defecto; presets AESC7/MmC7. |
-| Media (0,3-1 kb) | ~200 | 30 | Sube `min_mapq` si hay falsos positivos. |
-| Pequeña (~120 pb) | 100 | 20 | Amplía `nhej_search_window` a 200. |
+| Large (>1 kb, e.g. FRT-FRT) | 1500 | 50 | Default values; AESC7/MmC7 presets. |
+| Medium (0.3-1 kb) | ~200 | 30 | Raise `min_mapq` if there are false positives. |
+| Small (~120 bp) | 100 | 20 | Widen `nhej_search_window` to 200. |
 
-## Salidas
+## Outputs
 
-En `salida/results/`:
+In `output/results/`:
 
-- `<muestra>.read_classification.tsv` — clase por lectura: `read_id`, `length`,
-  `class`, alineamientos WT/EDIT, scores, regla aplicada, offsets respecto a los
-  breakpoints, inserciones; desde la v1.1.0, columnas de calibración
+- `<sample>.read_classification.tsv` — class per read: `read_id`, `length`,
+  `class`, WT/EDIT alignments, scores, rule applied, offsets relative to the
+  breakpoints, insertions; since v1.1.0, calibration columns
   (`max_d_wt`, `as_margin`, `p_as_margin`, `p_max_d`, `sig_noise`).
-- `<muestra>.summary.tsv` — recuentos y porcentajes por clase (incluye el
-  denominador de lecturas informativas).
-- `<muestra>.resultados.xlsx` — todo lo anterior en Excel.
-- `<muestra>.WT.bam`, `<muestra>.EDIT.bam` (+ índices) — alineamientos por
-  referencia, listos para IGV.
-- `<muestra>.microindels_*.tsv` — microindels por lectura, resumen por guía y
-  alelos alrededor de los cortes.
-- `<muestra>.BAMs_para_IGV.zip` — BAMs + FASTAs para abrir en IGV.
+- `<sample>.summary.tsv` — counts and percentages per class (including the
+  denominator of informative reads).
+- `<sample>.results.xlsx` — all of the above in Excel.
+- `<sample>.WT.bam`, `<sample>.EDIT.bam` (+ indexes) — alignments per
+  reference, ready for IGV.
+- `<sample>.microindels_*.tsv` — microindels per read, summary per guide
+  and alleles around the cuts.
+- `<sample>.BAMs_for_IGV.zip` — BAMs + FASTAs to open in IGV.
 
-### Clases de lectura
+### Read classes
 
-| Clase | Significado |
+| Class | Meaning |
 |---|---|
-| `WT` / `WT_PARTIAL` | Lectura sin edición (la parcial atraviesa un breakpoint sin deleción; informativa). |
-| `DEL_EXACT` | Deleción con unión dentro de la tolerancia de los breakpoints esperados. |
-| `DEL_EXTENDED` | Deleción con unión extendida más allá de los breakpoints (dentro de `nhej_search_window`). |
-| `DEL_WITH_INSERTION` | Deleción con inserción ≥ `min_junction_insertion` nt en la unión (NHEJ). |
-| `DEL_TRUNCATED` | Deleción en lectura truncada. |
-| `INV` | Inversión del fragmento entre los breakpoints. |
-| `WT_TRUNCATED`, `EDIT_TRUNCATED`, `AMBIGUOUS_TRUNCATED` | Lecturas truncadas no informativas (fuera del denominador). |
-| `OTHER` | Indels imprecisos / no informativas. |
+| `WT` / `WT_PARTIAL` | Unedited read (the partial one spans a breakpoint without a deletion; informative). |
+| `DEL_EXACT` | Deletion with junction within the tolerance of the expected breakpoints. |
+| `DEL_EXTENDED` | Deletion with junction extended beyond the breakpoints (within `nhej_search_window`). |
+| `DEL_WITH_INSERTION` | Deletion with insertion >= `min_junction_insertion` nt at the junction (NHEJ). |
+| `DEL_TRUNCATED` | Deletion in a truncated read. |
+| `INV` | Inversion of the fragment between the breakpoints. |
+| `WT_TRUNCATED`, `EDIT_TRUNCATED`, `AMBIGUOUS_TRUNCATED` | Non-informative truncated reads (outside the denominator). |
+| `OTHER` | Imprecise indels / non-informative. |
 
-## Nucleasas: Cas9 y Cas12a
+## Nucleases: Cas9 and Cas12a
 
-`locate_cut_sites(..., nuclease=...)` calcula los sitios de corte según la nucleasa:
+`locate_cut_sites(..., nuclease=...)` computes the cut sites according to the
+nuclease:
 
-- **Cas9**: protospacer de 20 nt; corte romo 3 nt aguas arriba del PAM (NGG).
-  El parámetro PAM es informativo (no bloquea el análisis si falta).
-- **Cas12a** (Cpf1): protospacer de 23-24 nt; PAM TTTV aguas arriba (5');
-  corte escalonado con nicks a 18 y 23 nt del extremo PAM-proximal
-  (Zetsche et al. 2015). Se aceptan los alias `cpf1`, `ascas12a`, `lbcas12a`.
+- **Cas9**: 20 nt protospacer; blunt cut 3 nt upstream of the PAM (NGG).
+  The PAM parameter is informative (it does not block the analysis if
+  missing).
+- **Cas12a** (Cpf1): 23-24 nt protospacer; TTTV PAM upstream (5');
+  staggered cut with nicks at 18 and 23 nt from the PAM-proximal end
+  (Zetsche et al. 2015). The aliases `cpf1`, `ascas12a`, `lbcas12a` are
+  accepted.
 
-La búsqueda de la guía es exacta en ambas hebras del amplicón WT; las distancias
-al PAM se calculan desde el extremo PAM-proximal del protospacer, por lo que
-funciona con guías de 23 o 24 nt.
+The guide search is exact on both strands of the WT amplicon; distances to
+the PAM are computed from the PAM-proximal end of the protospacer, so it
+works with 23 or 24 nt guides.
 
-## Presets incluidos
+## Bundled presets
 
-En `src/nanodelfy/presets/`:
+In `src/nanodelfy/presets/`:
 
-- `aesc7.json` — amplicón AESC7 (3117 nt), deleción FRT-FRT 1157-2981.
-- `mmc7.json` — amplicón MmC7 (3887 nt), deleción FRT-FRT 1438-3295 (activa el
-  módulo FRT).
+- `aesc7.json` — AESC7 amplicon (3117 nt), FRT-FRT deletion 1157-2981.
+- `mmc7.json` — MmC7 amplicon (3887 nt), FRT-FRT deletion 1438-3295
+  (activates the FRT module).
 
-Crea los tuyos copiando la estructura (JSON plano con los parámetros de la tabla
-anterior) y pásalos con `--preset mi_preset.json`.
+Create your own by copying the structure (plain JSON with the parameters
+from the table above) and pass them with `--preset my_preset.json`.
 
-## Capa estadística (calibración del ruido)
+## Statistical layer (noise calibration)
 
-Desde la v1.1.0 nanodelfy separa señal de ruido **sin alterar la clasificación
-determinista**. El método es una calibración empírica:
+Since v1.1.0 nanodelfy separates signal from noise **without altering the
+deterministic classification**. The method is an empirical calibration:
 
-1. Hipótesis nula H0: "la lectura es WT (solo ruido de secuenciación)".
-2. La distribución nula se estima con las **propias lecturas WT** de la muestra
-   (clases WT y WT_PARTIAL): comparten el mismo ruido de secuenciación.
-   Si hay menos de 20 lecturas WT, la capa se omite con un aviso (o
-   desactívala con `--no-calibration`).
-3. Estadísticos por lectura: `max_d_wt` (la mayor deleción del CIGAR contra
-   WT) y `as_margin` (AS de EDIT − AS de WT).
-4. Cada lectura informativa recibe p-valores empíricos un lado
-   (`p_as_margin`, `p_max_d`) y el indicador `sig_noise` (p < 0,05).
+1. Null hypothesis H0: "the read is WT (sequencing noise only)".
+2. The null distribution is estimated with the sample's **own WT reads**
+   (WT and WT_PARTIAL classes): they share the same sequencing noise.
+   If there are fewer than 20 WT reads, the layer is skipped with a warning
+   (or disable it with `--no-calibration`).
+3. Statistics per read: `max_d_wt` (the largest CIGAR deletion against WT)
+   and `as_margin` (EDIT AS − WT AS).
+4. Every informative read receives one-sided empirical p-values
+   (`p_as_margin`, `p_max_d`) and the `sig_noise` indicator (p < 0.05).
 
-En el resumen, las filas `CALIB_NULL` (lecturas WT usadas como nula),
-`CALIB_SIG` (lecturas editadas con p < 0,05) y `CALIB_EXP_FP` (falsos
-positivos esperados bajo H0: la suma de p-valores de las lecturas
-editadas — cuántas de ellas serían compatibles con puro ruido WT).
+In the summary, the rows `CALIB_NULL` (WT reads used as the null),
+`CALIB_SIG` (edited reads with p < 0.05) and `CALIB_EXP_FP` (expected false
+positives under H0: the sum of p-values of the edited reads — how many of
+them would be compatible with pure WT noise).
 
-Las lecturas truncadas en regiones idénticas WT/EDIT tienen margen ~0 por
-construcción: sus columnas quedan vacías y no cuentan como significativas.
+Truncated reads in regions identical between WT/EDIT have margin ~0 by
+construction: their columns stay empty and do not count as significant.
 
-Validación: en una muestra WT pura (9.648 lecturas simuladas), 0 lecturas
-significativas y FP esperados 0,0; en la mezcla amp120 (deleción real de
-120 pb), las 283 lecturas editadas son significativas con 1,05 FP esperados.
+Validation: in a pure WT sample (9,648 simulated reads), 0 significant reads
+and expected FP 0.0; in the amp120 mix (a real 120 bp deletion), the 283
+edited reads are significant with 1.05 expected FP.
 
-## Búsqueda directa de la unión (deleciones pequeñas)
+## Direct junction search (small deletions)
 
-En deleciones pequeñas (<150 pb) las referencias WT y EDIT son casi idénticas
-y el margen de score apenas supera el ruido. Desde la v1.1.0 hay una 4ª fuente
-de evidencia: la **unión** (flanco 5' + flanco 3' pegados) se busca
-directamente en la secuencia de la lectura con semillas exactas de 8 nt y
-verificación de identidad de los flancos. La unión solo existe en lecturas
-editadas, sea cual sea el tamaño de la deleción.
+In small deletions (<150 bp) the WT and EDIT references are nearly identical
+and the score margin barely exceeds the noise. Since v1.1.0 there is a 4th
+source of evidence: the **junction** (5' flank + 3' flank joined) is searched
+directly in the read sequence with exact 8 nt seeds and flank identity
+verification. The junction only exists in edited reads, whatever the deletion
+size.
 
-Control de especificidad: si la unión ya existe de forma nativa en el
-amplicón WT (flancos dentro de repeticiones compuestas, como los sitios FRT
-pseudopalíndromos), la señal no es evidencia y la búsqueda se desactiva
-automáticamente para todo el amplicón.
+Specificity control: if the junction already exists natively in the WT
+amplicon (flanks inside composite repeats, such as the pseudopalindromic FRT
+sites), the signal is not evidence and the search is automatically disabled
+for the whole amplicon.
 
-## Limitaciones
+## Limitations
 
-- La calibración estadística es empírica (no paramétrica): necesita ≥20
-  lecturas WT en la muestra; si la edición es casi total (cero WT),
-  usa una muestra control WT o desactiva la capa.
-- La referencia EDIT se genera como deleción simple: para alelos con inserciones
-  grandes conocidas, esas lecturas caerán en `DEL_WITH_INSERTION`/`OTHER`.
-- Un solo amplicón por ejecución (por diseño: una pareja de guías y una
-  deleción esperada).
+- The statistical calibration is empirical (non-parametric): it needs >= 20
+  WT reads in the sample; if editing is nearly complete (zero WT), use a WT
+  control sample or disable the layer.
+- The EDIT reference is generated as a simple deletion: for alleles with
+  known large insertions, those reads will fall into
+  `DEL_WITH_INSERTION`/`OTHER`.
+- One amplicon per run (by design: one guide pair and one expected
+  deletion).
 
-## Desarrollo
+## Development
 
 ```bash
 pip install -e . pytest
-pytest                    # 7 tests: sitios de corte (Cas9/Cas12a) + pipeline end-to-end
+pytest                    # tests: cut sites (Cas9/Cas12a) + end-to-end pipeline
 ```
 
-Los tests usan datos sintéticos autogenerados (no requieren descargas).
+The tests use self-generated synthetic data (no downloads required).
 
-## Citación
+## Citation
 
-Si usas nanodelfy, cita la versión archivada en Zenodo:
+If you use nanodelfy, cite the version archived in Zenodo:
 
 > Mencia, A., Murillas, R., & Garcia Diez, M. (2026). nanodelfy 1.1.3.
 > Zenodo. https://doi.org/10.5281/zenodo.24534251
 
-Para referirse al conjunto de versiones, usa el DOI de concepto:
-https://doi.org/10.5281/zenodo.24498243. El archivo `CITATION.cff` contiene los
-metadatos de citación.
+To refer to the set of versions, use the concept DOI:
+https://doi.org/10.5281/zenodo.24498243. The `CITATION.cff` file contains
+the citation metadata.
 
-## Licencia
+## License
 
-MIT — ver [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
 
-## Historia
+## History
 
-nanodelfy unifica y generaliza la app NanoDel (versiones AESC7 y MmC7).
-El desarrollo previo está documentado en [CHANGELOG.md](CHANGELOG.md).
+nanodelfy unifies and generalizes the NanoDel app (AESC7 and MmC7 versions).
+Previous development is documented in [CHANGELOG.md](CHANGELOG.md).

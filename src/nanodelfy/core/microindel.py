@@ -1,42 +1,41 @@
 """
-Detección de microindels (1–50 nt) alrededor de los cortes de guías Cas9.
+Detection of microindels (1-50 nt) around Cas9 guide cut sites.
 
-Añadido a NanoDel como resultado INDEPENDIENTE de la clasificación de grandes
-deleciones: una lectura etiquetada WT estructural puede portar un microindel
-en el sitio de corte.
+Added to NanoDel as a result INDEPENDENT from the classification of large
+deletions: a structurally WT-labelled read can carry a microindel at the
+cut site.
 
-Funcionamiento:
-  1. Localiza cada guía (20 nt, ARN o ADN) en el amplicón WT, en ambas hebras
-     y en todas sus copias (guías contra secuencias repetidas, p.ej. FRT).
-     Cas9 corta 3 nt aguas arriba del PAM (NGG): corte romo entre las
-     posiciones 17|18 del protospacer.
-  2. Alinea las lecturas (mappy, preset map-ont) contra el amplicón WT.
-     Para cada sitio de corte se usa el mejor alineamiento (primario o
-     suplementario) que ATRAVIESE la ventana del sitio.
-  3. Para cada sitio y lectura clasifica:
-         NO_INDEL     → ventana limpia (sitio evaluable, sin microindel)
-         MICROINDEL   → ≥1 evento I/D de 1 a `max_indel` nt que SOLAPA la
-                        ventana (solapamiento por intervalos, no solo por
-                        posición inicial)
-         OTRO_INDEL   → evento de tamaño intermedio (max_indel < tamaño <
-                        large_del_threshold) que solapa la ventana: edición
-                        real pero fuera de la definición de microindel
-         LARGE_DEL    → el sitio está afectado por una deleción estructural
-                        (≥ `large_del_threshold` nt solapando la ventana;
-                        incluye la deleción esperada FRT–FRT)
-         NOT_EVALUABLE→ la lectura no atraviesa la ventana completa
-  4. Agrupa lecturas en ALELOS por los eventos normalizados (representación
-     canónica desplazada a la izquierda en contextos repetidos) y extrae el
-     contexto de unión RECONSTRUIDO desde la referencia (±30 nt) — etiquetado
-     como reconstrucción, no como observación directa de la lectura.
+How it works:
+  1. Locates each guide (20 nt, RNA or DNA) in the WT amplicon, on both
+     strands and in all its copies (guides against repeated sequences,
+     e.g. FRT). Cas9 cuts 3 nt upstream of the PAM (NGG): blunt cut
+     between positions 17|18 of the protospacer.
+  2. Aligns the reads (mappy, map-ont preset) against the WT amplicon.
+     For each cut site the best alignment (primary or supplementary)
+     SPANNING the site window is used.
+  3. For each site and read, classifies:
+         NO_INDEL     → clean window (evaluable site, no microindel)
+         MICROINDEL   → >=1 I/D event of 1 to `max_indel` nt OVERLAPPING the
+                        window (interval overlap, not just start position)
+         OTHER_INDEL  → intermediate-size event (max_indel < size <
+                        large_del_threshold) overlapping the window: a real
+                        edit but outside the microindel definition
+         LARGE_DEL    → the site is affected by a structural deletion
+                        (>= `large_del_threshold` nt overlapping the window;
+                        includes the expected FRT-FRT deletion)
+         NOT_EVALUABLE→ the read does not span the full window
+  4. Groups reads into ALLELES by their normalized events (left-shifted
+     canonical representation in repeated contexts) and extracts the
+     junction context RECONSTRUCTED from the reference (±30 nt) — labelled
+     as a reconstruction, not as a direct read observation.
 
-Advertencias de interpretación:
-  - Los indels de 1 nt incluyen ruido de secuenciación Nanopore; se reportan
-    sin filtrar junto con la calidad media de los eventos.
-  - Los porcentajes son condicionados a ventanas localmente evaluables: no
-    representan la edición total del locus ni se suman entre sitios.
-  - El soporte recurrente (≥3 lecturas) es un análisis descriptivo de patrones;
-    no corrige el ruido ni prueba independencia molecular (lecturas de PCR).
+Interpretation caveats:
+  - 1-nt indels include Nanopore sequencing noise; they are reported
+    unfiltered together with the mean quality of the events.
+  - Percentages are conditional on locally evaluable windows: they do not
+    represent the total editing of the locus and do not add up across sites.
+  - Recurrent support (>=3 reads) is a descriptive pattern analysis; it does
+    not correct for noise or prove molecular independence (PCR reads).
 """
 from __future__ import annotations
 
@@ -47,7 +46,7 @@ from typing import List, Tuple, Dict, Optional
 
 import mappy as mp
 
-# Códigos CIGAR: 0=M 1=I 2=D 3=N 4=S 5=H 6=P 7== 8=X
+# CIGAR codes: 0=M 1=I 2=D 3=N 4=S 5=H 6=P 7== 8=X
 
 
 def revcomp(s: str) -> str:
@@ -55,35 +54,35 @@ def revcomp(s: str) -> str:
 
 
 def _norm_guide(g: str) -> str:
-    """Acepta ARN (U) o ADN (T); devuelve el protospacer en ADN mayúsculas."""
+    """Accepts RNA (U) or DNA (T); returns the protospacer in uppercase DNA."""
     return g.strip().upper().replace("U", "T")
 
 
-# ---------------------------------------------------------------- sitios de corte
+# ---------------------------------------------------------------- cut sites
 
 @dataclass
 class CutSite:
     guide_label: str
-    guide_seq: str            # protospacer (hebra +)
-    strand: str               # '+' o '-'
-    protospacer_start: int    # 0-based en la referencia (hebra +)
-    pam: Optional[str]        # PAM en la hebra de la guía (NGG cas9 / TTTV cas12a)
+    guide_seq: str            # protospacer (+ strand)
+    strand: str               # '+' or '-'
+    protospacer_start: int    # 0-based on the reference (+ strand)
+    pam: Optional[str]        # PAM on the guide strand (NGG cas9 / TTTV cas12a)
     pam_found: bool
-    cut_pos: int              # 0-based: corte ENTRE las bases cut_pos-1 y cut_pos.
-                              # Para cortes escalonados (cas12a) es el CENTRO de la
-                              # región de corte (véase cut_region).
+    cut_pos: int              # 0-based: cut BETWEEN bases cut_pos-1 and cut_pos.
+                              # For staggered cuts (cas12a) it is the CENTER of
+                              # the cut region (see cut_region).
     nuclease: str = "cas9"
-    cut_nick_a: Optional[int] = None  # nick PAM-proximal (cortes escalonados)
-    cut_nick_b: Optional[int] = None  # nick PAM-distal
-    mismatches: int = 0               # discrepancias guía vs amplicón WT
+    cut_nick_a: Optional[int] = None  # PAM-proximal nick (staggered cuts)
+    cut_nick_b: Optional[int] = None  # PAM-distal nick
+    mismatches: int = 0               # guide vs WT amplicon mismatches
 
     @property
     def cut_region(self) -> Tuple[int, int]:
-        """Región de corte (nicks extremos, 0-based 'entre bases').
+        """Cut region (extreme nicks, 0-based 'between bases').
 
-        cas9  : corte romo → un único punto (ambos valores iguales).
-        cas12a: corte escalonado con extremos 5' salientes de 5 nt →
-                nicks a 18 y 23 nt del extremo PAM-proximal del protospacer.
+        cas9  : blunt cut → a single point (both values equal).
+        cas12a: staggered cut with 5' 5-nt overhangs → nicks at 18 and
+                23 nt from the PAM-proximal end of the protospacer.
         """
         if self.cut_nick_a is None or self.cut_nick_b is None:
             return (self.cut_pos, self.cut_pos)
@@ -94,29 +93,29 @@ class CutSite:
     def cut_1based(self) -> str:
         lo, hi = self.cut_region
         if hi == lo:
-            return f"entre {lo} y {lo+1}"
-        return f"entre {lo+1} y {hi} (región de {hi-lo} nt)"
+            return f"between {lo} and {lo+1}"
+        return f"between {lo+1} and {hi} ({hi-lo} nt region)"
 
     @property
     def site_id(self) -> str:
         return f"{self.guide_label}@{self.cut_pos}"
 
 
-# Parámetros por nucleasa: (longitud esperada del protospacer, tamaño del PAM,
-# patrón del PAM en la hebra de la guía, nick PAM-proximal, nick PAM-distal).
-# Los nicks se miden en nt desde el extremo PAM-PROXIMAL del protospacer
-# (convención "entre bases": un nick a distancia d cae entre las bases
-# d-1|d del protospacer, 0-based p+d-1|p+d en la referencia).
+# Per-nuclease parameters: (expected protospacer length, PAM size, PAM
+# pattern on the guide strand, PAM-proximal nick, PAM-distal nick). Nicks
+# are measured in nt from the PAM-PROXIMAL end of the protospacer
+# ("between bases" convention: a nick at distance d falls between bases
+# d-1|d of the protospacer, 0-based p+d-1|p+d on the reference).
 _NUCLEASE_SPECS: Dict[str, dict] = {
-    # Cas9: corte romo 3 nt aguas arriba del PAM (entre 17|18 del protospacer
-    # de 20 nt); PAM NGG inmediatamente 3' del protospacer.
+    # Cas9: blunt cut 3 nt upstream of the PAM (between 17|18 of the
+    # 20-nt protospacer); NGG PAM immediately 3' of the protospacer.
     "cas9": {
         "len_expected": (20,), "pam_len": 3, "pam_pattern": r"^[ACGT]GG$",
         "nicks": (17, 17),
     },
-    # Cas12a (Cpf1): corte escalonado con extremos 5' salientes de ~5 nt,
-    # nicks a 18 y 23 nt del PAM (Zetsche et al. 2015); PAM TTTV (4 nt)
-    # inmediatamente 5' del protospacer; protospacer de 23-24 nt.
+    # Cas12a (Cpf1): staggered cut with ~5-nt 5' overhangs, nicks at 18
+    # and 23 nt from the PAM (Zetsche et al. 2015); TTTV PAM (4 nt)
+    # immediately 5' of the protospacer; 23-24 nt protospacer.
     "cas12a": {
         "len_expected": (23, 24), "pam_len": 4, "pam_pattern": r"^TTT[ACGT]$",
         "nicks": (18, 23),
@@ -129,17 +128,17 @@ def _normalize_nuclease(nuclease: str) -> str:
     aliases = {"cas9": "cas9", "spcas9": "cas9", "cas12a": "cas12a",
                "cpf1": "cas12a", "ascas12a": "cas12a", "lbcas12a": "cas12a"}
     if n not in aliases:
-        raise ValueError(f"Nucleasa no soportada: {nuclease!r} "
-                         f"(opciones: {', '.join(sorted(set(aliases.values())))})")
+        raise ValueError(f"Unsupported nuclease: {nuclease!r} "
+                         f"(options: {', '.join(sorted(set(aliases.values())))})")
     return aliases[n]
 
 
 def _find_matches_fuzzy(ref: str, guide: str, max_mm: int) -> List[tuple]:
-    """Posiciones 0-based donde `guide` alinea con ≤ max_mm discrepancias.
+    """0-based positions where `guide` aligns with <= max_mm mismatches.
 
-    Busca en la hebra dada de `ref` (para la hebra '-' se pasa ya el
-    revcomp de la guía). Devuelve una lista de (posicion, n_discrepancias)
-    ordenada por posición. Con max_mm=0 equivale a la búsqueda exacta.
+    Searches the given strand of `ref` (for the '-' strand the revcomp of
+    the guide is passed). Returns a list of (position, n_mismatches)
+    sorted by position. With max_mm=0 it is an exact search.
     """
     L = len(guide)
     out = []
@@ -161,19 +160,19 @@ def locate_cut_sites(ref_seq: str, guides: Dict[str, str],
                     nuclease: str = "cas9",
                     max_mismatch: int = 1,
                     log=print) -> List[CutSite]:
-    """Localiza cada guía en el amplicón (ambas hebras, todas las copias).
+    """Locates each guide in the amplicon (both strands, all copies).
 
-    `nuclease` ("cas9" por defecto, o "cas12a") controla la regla de corte y
-    el PAM esperado:
-      - cas9  : PAM NGG aguas abajo (3'), corte romo 3 nt aguas arriba del PAM.
-      - cas12a: PAM TTTV aguas arriba (5'), corte escalonado con nicks a 18 y
-                23 nt del extremo PAM-proximal (extremos 5' salientes de 5 nt).
-    Para cortes escalonados, `cut_pos` es el centro de la región de corte
-    (la ventana de análisis ±window la cubre por completo) y `cut_region`
-    devuelve los dos nicks extremos.
+    `nuclease` ("cas9" by default, or "cas12a") controls the cutting rule
+    and the expected PAM:
+      - cas9  : NGG PAM downstream (3'), blunt cut 3 nt upstream of the PAM.
+      - cas12a: TTTV PAM upstream (5'), staggered cut with nicks at 18 and
+                23 nt from the PAM-proximal end (5-nt 5' overhangs).
+    For staggered cuts, `cut_pos` is the center of the cut region (the
+    ±window analysis window covers it completely) and `cut_region`
+    returns the two extreme nicks.
 
-    `max_mismatch` permite guías específicas de un alelo que difiera en
-    alguna base del amplicón WT (0 = coincidencia exacta).
+    `max_mismatch` allows allele-specific guides that differ from the WT
+    amplicon in some base (0 = exact match).
     """
     nuc = _normalize_nuclease(nuclease)
     spec = _NUCLEASE_SPECS[nuc]
@@ -187,14 +186,14 @@ def locate_cut_sites(ref_seq: str, guides: Dict[str, str],
     for label, g_raw in guides.items():
         g = _norm_guide(g_raw)
         if len(g) not in L_g:
-            log(f"  [AVISO] {label}: longitud {len(g)} nt "
-                f"(se esperaban {' o '.join(map(str, L_g))} para {nuc}); "
-                f"se aplican las distancias de corte de {nuc} igualmente")
-        # ------- hebra '+': PAM aguas abajo (cas9) o aguas arriba (cas12a)
+            log(f"  [WARNING] {label}: length {len(g)} nt "
+                f"(expected {' or '.join(map(str, L_g))} for {nuc}); "
+                f"the cutting distances of {nuc} are applied anyway")
+        # ------- '+' strand: PAM downstream (cas9) or upstream (cas12a)
         for p, mm in _find_matches_fuzzy(ref, g, max_mismatch):
             if nuc == "cas9":
                 pam = ref[p + len(g): p + len(g) + pam_len]
-            else:  # cas12a: PAM inmediatamente 5' del protospacer
+            else:  # cas12a: PAM immediately 5' of the protospacer
                 pam = ref[max(0, p - pam_len): p]
             pam_ok = len(pam) == pam_len and bool(pam_re.match(pam))
             if nuc == "cas9":
@@ -207,12 +206,12 @@ def locate_cut_sites(ref_seq: str, guides: Dict[str, str],
                                     (nick1 + nick2) // 2, nuclease=nuc,
                                     cut_nick_a=nick1, cut_nick_b=nick2,
                                     mismatches=mm))
-        # ------- hebra '-': espejo (PAM en el extremo opuesto)
+        # ------- '-' strand: mirror image (PAM at the opposite end)
         gr = revcomp(g)
         for p, mm in _find_matches_fuzzy(ref, gr, max_mismatch):
             if nuc == "cas9":
                 pam = revcomp(ref[max(0, p - pam_len):p]) if p >= pam_len else ""
-            else:  # cas12a: PAM aguas abajo en la hebra + (revcomp = TTTV)
+            else:  # cas12a: PAM downstream on the + strand (revcomp = TTTV)
                 pam = revcomp(ref[p + len(g): p + len(g) + pam_len])
             pam_ok = len(pam) == pam_len and bool(pam_re.match(pam))
             if nuc == "cas9":
@@ -220,8 +219,8 @@ def locate_cut_sites(ref_seq: str, guides: Dict[str, str],
                 sites.append(CutSite(label, g, "-", p, pam, pam_ok, cut,
                                      nuclease=nuc, mismatches=mm))
             else:
-                # nicks a nick_prox/nick_dist del extremo PAM-proximal
-                # (el extremo 3' del protospacer en coords de la hebra +)
+                # nicks at nick_prox/nick_dist from the PAM-proximal end
+                # (the 3' end of the protospacer in + strand coordinates)
                 nick1 = p + len(g) - nick_prox
                 nick2 = p + len(g) - nick_dist
                 sites.append(CutSite(label, g, "-", p, pam, pam_ok,
@@ -230,27 +229,27 @@ def locate_cut_sites(ref_seq: str, guides: Dict[str, str],
                                     mismatches=mm))
     if not sites:
         raise ValueError(
-            "Ninguna de las guías se localiza en el amplicón WT "
-            f"(tolerancia de discrepancias: {max_mismatch}, ambas hebras).")
+            "None of the guides is located in the WT amplicon "
+            f"(mismatch tolerance: {max_mismatch}, both strands).")
     for s in sites:
-        estado = f"PAM {s.pam}" if s.pam_found else \
-            f"SIN PAM adyacente (leído: {s.pam or '—'})"
-        extra = "" if s.nuclease == "cas9" else f" [{s.nuclease}, escalonado]"
-        mm = (f", {s.mismatches} discrepancia(s) con el WT"
+        state = f"PAM {s.pam}" if s.pam_found else \
+            f"NO adjacent PAM (read: {s.pam or '—'})"
+        extra = "" if s.nuclease == "cas9" else f" [{s.nuclease}, staggered]"
+        mm = (f", {s.mismatches} mismatch(es) vs WT"
               if s.mismatches else "")
-        log(f"  · {s.site_id}: hebra {s.strand}, protospacer "
+        log(f"  · {s.site_id}: strand {s.strand}, protospacer "
             f"{s.protospacer_start + 1}-{s.protospacer_start + len(s.guide_seq)}"
-            f" (1-based), {estado}, corte {s.cut_1based}{extra}{mm}")
+            f" (1-based), {state}, cut {s.cut_1based}{extra}{mm}")
     return sites
 
 
-# ---------------------------------------------------------------- eventos
+# ---------------------------------------------------------------- events
 
 @dataclass
 class IndelEvent:
-    op: str                   # 'D' o 'I'
-    ref_start: int            # 0-based: D → primera base ref borrada;
-                              #         I → inserción justo antes de esta base
+    op: str                   # 'D' or 'I'
+    ref_start: int            # 0-based: D → first deleted ref base;
+                              #         I → insertion right before this base
     length: int
     ins_seq: str = ""
     mean_q: Optional[float] = None
@@ -258,16 +257,16 @@ class IndelEvent:
     def __str__(self):
         if self.op == "D":
             return f"D{self.length}@{self.ref_start + 1}-{self.ref_start + self.length}"
-        return f"I{self.length}@antes_de_{self.ref_start + 1}({self.ins_seq})"
+        return f"I{self.length}@before_{self.ref_start + 1}({self.ins_seq})"
 
 
 def _parse_cs_substitutions(aln):
-    """Sustituciones y deleciones del tag cs, en coords de ref (0-based).
+    """Substitutions and deletions from the cs tag, in ref coords (0-based).
 
-    Devuelve (subs, del_ranges, r_st, r_en):
-      - subs: {pos_ref: base_lectura} (base en orientación de la referencia)
-      - del_ranges: lista de (inicio, fin) de deleciones en la referencia
-    Requiere aligner.map(..., cs=True).
+    Returns (subs, del_ranges, r_st, r_en):
+      - subs: {ref_pos: read_base} (base in reference orientation)
+      - del_ranges: list of (start, end) of deletions in the reference
+    Requires aligner.map(..., cs=True).
     """
     import re as _re
     subs: Dict[int, str] = {}
@@ -284,7 +283,7 @@ def _parse_cs_substitutions(aln):
             subs[r] = m.group(3).upper()
             r += 1
         elif m.group(4) is not None:
-            pass                      # inserción: no avanza la referencia
+            pass                      # insertion: does not advance the reference
         elif m.group(5) is not None:
             dels.append((r, r + len(m.group(5))))
             r += len(m.group(5))
@@ -296,28 +295,28 @@ def cluster_allelic_backgrounds(reads_info, ref_seq: str,
                                 min_depth: int = 10,
                                 min_cluster_pct: float = 1.0,
                                 log=print):
-    """Agrupa las lecturas por fondo alélico a partir de SNPs compartidos.
+    """Groups reads by allelic background based on shared SNPs.
 
-    `reads_info`: dict read_id → (subs, del_ranges, r_st, r_en) tal como lo
-    devuelve _parse_cs_substitutions.
+    `reads_info`: dict read_id → (subs, del_ranges, r_st, r_en) as returned
+    by _parse_cs_substitutions.
 
-    Proceso:
-      1. Pila de sustituciones: posiciones donde una base alterna distinta
-         de la de referencia alcanza frecuencia ≥ min_alt_freq con
-         profundidad ≥ min_depth → SNPs candidatos.
-      2. Vector por lectura: base de la lectura en cada SNP candidato
-         (None si la lectura no cubre la posición o la tiene delecionada).
-      3. Clustering voraz por similitud de vectores (≤ 25% de discrepancias
-         sobre las posiciones compartidas): los errores de secuenciación
-         aleatorios no fragmentan los fondos.
+    Process:
+      1. Substitution pile-up: positions where a non-reference alternate
+         base reaches frequency >= min_alt_freq with depth >= min_depth →
+         candidate SNPs.
+      2. Per-read vector: the read's base at each candidate SNP
+         (None if the read does not cover the position or has it deleted).
+      3. Greedy clustering by vector similarity (<= 25% mismatches over
+         shared positions): random sequencing errors do not fragment
+         the backgrounds.
 
-    Devuelve None si no hay SNPs candidatos (no se puede separar fondos),
-    o un dict con:
-      - snps: lista de dicts {pos, ref, alt, freq}
-      - fondo_by_read: {read_id: etiqueta}
-      - clusters: [{fondo, n_lecturas, pct, snps}] ordenados por tamaño
+    Returns None if there are no candidate SNPs (backgrounds cannot be
+    separated), or a dict with:
+      - snps: list of dicts {pos, ref, alt, freq}
+      - background_by_read: {read_id: label}
+      - clusters: [{background, n_reads, pct, snps}] sorted by size
     """
-    # ------- 1) pila de sustituciones
+    # ------- 1) substitution pile-up
     alt_counts: Dict[int, Dict[str, int]] = {}
     for rid, (subs, dels, r_st, r_en) in reads_info.items():
         for pos, base in subs.items():
@@ -334,7 +333,7 @@ def cluster_allelic_backgrounds(reads_info, ref_seq: str,
                 d += 1
         return d
 
-    candidatos = []
+    candidates = []
     for pos, counts in sorted(alt_counts.items()):
         if not (0 <= pos < len(ref_seq)):
             continue
@@ -344,19 +343,19 @@ def cluster_allelic_backgrounds(reads_info, ref_seq: str,
         depth = _depth(pos)
         if depth < min_depth or alt_n / depth < min_alt_freq:
             continue
-        candidatos.append({
+        candidates.append({
             "pos": pos, "ref": ref_seq[pos], "alt": alt_base,
             "freq": round(alt_n / depth, 3), "n": alt_n, "depth": depth,
         })
-    if not candidatos:
+    if not candidates:
         return None
-    posiciones = [c["pos"] for c in candidatos]
+    positions = [c["pos"] for c in candidates]
 
-    # ------- 2) vector por lectura
+    # ------- 2) per-read vector
     def _vector(rid):
         subs, dels, r_st, r_en = reads_info[rid]
         v = []
-        for pos in posiciones:
+        for pos in positions:
             if pos in subs:
                 v.append(subs[pos])
             elif not (r_st <= pos < r_en) or any(
@@ -366,81 +365,81 @@ def cluster_allelic_backgrounds(reads_info, ref_seq: str,
                 v.append(ref_seq[pos])
         return tuple(v)
 
-    vectores = {}
+    vectors = {}
     for rid in reads_info:
-        vectores.setdefault(_vector(rid), []).append(rid)
+        vectors.setdefault(_vector(rid), []).append(rid)
 
     n_reads = len(reads_info)
-    min_shared = max(2, int(0.4 * len(posiciones)))
+    min_shared = max(2, int(0.4 * len(positions)))
     min_cluster = max(3, int(min_cluster_pct / 100 * n_reads))
 
-    # ------- 3) clustering voraz por similitud de vectores
-    clusters = []   # [(semilla_vector, [read_ids])]
-    for v, rids in sorted(vectores.items(), key=lambda kv: -len(kv[1])):
-        mejor = None
-        for semilla, members in clusters:
-            shared = [i for i in range(len(posiciones))
-                      if v[i] is not None and semilla[i] is not None]
+    # ------- 3) greedy clustering by vector similarity
+    clusters = []   # [(seed_vector, [read_ids])]
+    for v, rids in sorted(vectors.items(), key=lambda kv: -len(kv[1])):
+        best = None
+        for seed, members in clusters:
+            shared = [i for i in range(len(positions))
+                      if v[i] is not None and seed[i] is not None]
             if len(shared) < min_shared:
                 continue
-            mm = sum(1 for i in shared if v[i] != semilla[i])
-            if mm / len(shared) <= 0.25 and (mejor is None or mm < mejor[1]):
-                mejor = (semilla, mm)
-        if mejor is None:
+            mm = sum(1 for i in shared if v[i] != seed[i])
+            if mm / len(shared) <= 0.25 and (best is None or mm < best[1]):
+                best = (seed, mm)
+        if best is None:
             clusters.append((v, list(rids)))
         else:
-            mejor_idx = [i for i, c in enumerate(clusters)
-                         if c[0] == mejor[0]][0]
-            clusters[mejor_idx][1].extend(rids)
+            best_idx = [i for i, c in enumerate(clusters)
+                        if c[0] == best[0]][0]
+            clusters[best_idx][1].extend(rids)
 
-    # ------- 4) etiquetado; clusters diminutos → ruido
+    # ------- 4) labelling; tiny clusters → noise
     clusters.sort(key=lambda c: -len(c[1]))
-    fondo_by_read: Dict[str, str] = {}
+    background_by_read: Dict[str, str] = {}
     cluster_rows = []
-    n_ruido = 0
+    n_noise = 0
     for i, (v, rids) in enumerate(clusters):
         if len(rids) < min_cluster:
-            n_ruido += len(rids)
+            n_noise += len(rids)
             for rid in rids:
-                fondo_by_read[rid] = "fondo_ruido"
+                background_by_read[rid] = "background_noise"
             continue
-        etiqueta = f"fondo_{i + 1:02d}"
+        label = f"background_{i + 1:02d}"
         snps = ", ".join(
             f"{c['pos'] + 1}{c['ref']}>{v[k]}"
-            for k, c in enumerate(candidatos) if v[k] not in (None, c["ref"]))
+            for k, c in enumerate(candidates) if v[k] not in (None, c["ref"]))
         cluster_rows.append({
-            "fondo": etiqueta,
-            "n_lecturas": len(rids),
+            "background": label,
+            "n_reads": len(rids),
             "pct": round(100 * len(rids) / n_reads, 2),
-            "n_snps_fondo": sum(1 for k, c in enumerate(candidatos)
-                                if v[k] not in (None, c["ref"])),
+            "background_snps": sum(1 for k, c in enumerate(candidates)
+                                   if v[k] not in (None, c["ref"])),
             "snps": snps,
         })
         for rid in rids:
-            fondo_by_read[rid] = etiqueta
-    if n_ruido:
+            background_by_read[rid] = label
+    if n_noise:
         cluster_rows.append({
-            "fondo": "fondo_ruido", "n_lecturas": n_ruido,
-            "pct": round(100 * n_ruido / n_reads, 2),
-            "n_snps_fondo": "", "snps": "lecturas sin fondo claro",
+            "background": "background_noise", "n_reads": n_noise,
+            "pct": round(100 * n_noise / n_reads, 2),
+            "background_snps": "", "snps": "reads without a clear background",
         })
-    log(f"  · fondos alélicos: {len(candidatos)} SNP(s) candidato(s), "
-        f"{len(cluster_rows)} fondo(s) (umbral freq ≥ {min_alt_freq}, "
-        f"profundidad ≥ {min_depth})")
+    log(f"  · allelic backgrounds: {len(candidates)} candidate SNP(s), "
+        f"{len(cluster_rows)} background(s) (freq threshold >= {min_alt_freq}, "
+        f"depth >= {min_depth})")
     return {
-        "snps": candidatos,
+        "snps": candidates,
         "clusters": cluster_rows,
-        "fondo_by_read": fondo_by_read,
+        "background_by_read": background_by_read,
     }
 
 
 def _oriented_fragment(aln, seq: str, qual: Optional[str]):
     """
-    Fragmento de lectura en la orientación del alineamiento:
-      - hebra + : seq[q_st:q_en]
-      - hebra − : revcomp de ese fragmento (y calidad invertida)
-    El CIGAR de mappy empieza en q_st (sin soft clips), por lo que el
-    recorrido del CIGAR debe hacerse sobre este fragmento desde qpos=0.
+    Read fragment in the alignment orientation:
+      - + strand : seq[q_st:q_en]
+      - − strand : revcomp of that fragment (and reversed quality)
+    mappy's CIGAR starts at q_st (no soft clips), so the CIGAR walk must
+    run on this fragment from qpos=0.
     """
     if aln.strand == 1:
         frag = seq[aln.q_st:aln.q_en]
@@ -452,7 +451,7 @@ def _oriented_fragment(aln, seq: str, qual: Optional[str]):
 
 
 def _extract_events(aln, frag: str, fqual: Optional[str]):
-    """Eventos I/D con coordenadas ref 0-based, sobre el fragmento orientado."""
+    """I/D events with 0-based ref coordinates, on the oriented fragment."""
     events: List[IndelEvent] = []
     m_blocks: List[Tuple[int, int]] = []
     ref = aln.r_st
@@ -478,7 +477,7 @@ def _extract_events(aln, frag: str, fqual: Optional[str]):
 
 def _deletion_flank_q(fqual: Optional[str], ev_start_in_frag: int,
                       frag_len: int, n: int = 2) -> Optional[float]:
-    """Calidad media de ~n bases del fragmento alineado junto a la deleción."""
+    """Mean quality of ~n bases of the aligned fragment next to the deletion."""
     if not fqual:
         return None
     lo = max(0, ev_start_in_frag - n // 2)
@@ -488,7 +487,7 @@ def _deletion_flank_q(fqual: Optional[str], ev_start_in_frag: int,
 
 
 def _locate_in_fragment(aln, ref_pos: int) -> Optional[int]:
-    """Posición (0-based) de ref_pos dentro del fragmento alineado."""
+    """0-based position of ref_pos within the aligned fragment."""
     ref = aln.r_st
     qpos = 0
     for length, op in aln.cigar:
@@ -498,21 +497,21 @@ def _locate_in_fragment(aln, ref_pos: int) -> Optional[int]:
             ref += length
             qpos += length
         elif op == 1:
-            # la inserción consume query (fragmento) pero no referencia
+            # the insertion consumes query (fragment) but not reference
             qpos += length
         elif op in (2, 3):
             if ref <= ref_pos < ref + length:
-                return qpos   # cae dentro de la D: borde izquierdo
+                return qpos   # falls inside the D: left edge
             ref += length
     return None
 
 
-# ---------------------------------------------------------------- normalización
+# ---------------------------------------------------------------- normalization
 
 def normalize_events(events: List[IndelEvent], ref_seq: str) -> List[IndelEvent]:
     """
-    Representación canónica (lo más a la izquierda posible) de cada evento en
-    contextos repetidos, para que indels equivalentes agrupen en el mismo alelo.
+    Canonical (leftmost possible) representation of each event in repeated
+    contexts, so that equivalent indels group into the same allele.
     """
     out = []
     for ev in events:
@@ -530,9 +529,9 @@ def normalize_events(events: List[IndelEvent], ref_seq: str) -> List[IndelEvent]
     return out
 
 
-# ---------------------------------------------------------------- clasificación
+# ---------------------------------------------------------------- classification
 
-CATEGORIES = ["NO_INDEL", "MICROINDEL", "OTRO_INDEL", "LARGE_DEL",
+CATEGORIES = ["NO_INDEL", "MICROINDEL", "OTHER_INDEL", "LARGE_DEL",
               "NOT_EVALUABLE"]
 
 
@@ -550,18 +549,17 @@ def call_site(site: CutSite, aln, events: List[IndelEvent],
               frag_len: int, window: int, large_del_threshold: int,
               min_mapq: int, max_indel: int) -> SiteCall:
     """
-    Ventana = intervalo CERRADO [lo, hi] con lo = cut-window, hi = cut+window
-    (ambos extremos incluidos):
-      - una deleción se considera dentro si SOLAPA el intervalo:
-        empieza en una posición <= hi y termina (start+length) > lo
-        (puede empezar antes de la ventana y entrar en ella, y puede
-        empezar exactamente en hi);
-      - una inserción en la posición p (entre las bases p-1 y p) está
-        dentro si lo <= p <= hi.
-    Si en la ventana hay un microindel (<= max_indel) Y TAMBIÉN un evento
-    intermedio (> max_indel, < large_del_threshold), se conservan AMBOS en
-    la llamada (no se descarta el intermedio silenciosamente); la lectura
-    cuenta una sola vez en el numerador de microindels.
+    Window = CLOSED interval [lo, hi] with lo = cut-window, hi = cut+window
+    (both ends included):
+      - a deletion counts as inside if it OVERLAPS the interval: it starts
+        at a position <= hi and ends (start+length) > lo (it may start
+        before the window and enter it, and it may start exactly at hi);
+      - an insertion at position p (between bases p-1 and p) is inside
+        if lo <= p <= hi.
+    If the window contains a microindel (<= max_indel) AND ALSO an
+    intermediate event (> max_indel, < large_del_threshold), BOTH are
+    kept in the call (the intermediate one is not silently dropped); the
+    read counts once in the microindel numerator.
     """
     lo = site.cut_pos - window
     hi = site.cut_pos + window
@@ -570,19 +568,19 @@ def call_site(site: CutSite, aln, events: List[IndelEvent],
                         reason=f"MAPQ {aln.mapq} < {min_mapq}")
     span_start = aln.r_st
     span_end = m_blocks[-1][1] if m_blocks else aln.r_st
-    # la ventana es CERRADA [lo, hi]: la lectura debe CONTENER la base hi;
-    # r_en es exclusivo (primera base no cubierta) → exigir span_end > hi
+    # the window is CLOSED [lo, hi]: the read must CONTAIN base hi;
+    # r_en is exclusive (first base not covered) → require span_end > hi
     if not (span_start <= lo and span_end > hi):
         return SiteCall(site, "NOT_EVALUABLE",
-                        reason="la lectura no atraviesa la ventana completa")
+                        reason="the read does not span the full window")
 
     def d_overlaps(ev):
-        # ventana inclusive en el extremo derecho: una deleción que EMPIEZA
-        # exactamente en hi (cut+window) aún se considera dentro
+        # right-inclusive window: a deletion STARTING exactly at hi
+        # (cut+window) still counts as inside
         return (ev.op == "D" and ev.ref_start <= hi
                 and (ev.ref_start + ev.length) > lo)
 
-    # Deleción estructural que afecta al sitio (conserva microindels asociados)
+    # Structural deletion affecting the site (keeps associated microindels)
     large = [ev for ev in events if d_overlaps(ev)
              and ev.length >= large_del_threshold]
     if large:
@@ -592,9 +590,9 @@ def call_site(site: CutSite, aln, events: List[IndelEvent],
         small = [e for e in small if (e.op == "D" and d_overlaps(e))
                  or (e.op == "I" and lo <= e.ref_start <= hi)]
         return SiteCall(site, "LARGE_DEL", events=small, large_events=large,
-                        reason="; ".join(f"deleción {e.length} nt" for e in large))
+                        reason="; ".join(f"deletion {e.length} nt" for e in large))
 
-    # Microindels / eventos intermedios que solapan la ventana
+    # Microindels / intermediate events overlapping the window
     inside_d = [ev for ev in events if d_overlaps(ev)]
     inside_i = [ev for ev in events
                 if ev.op == "I" and lo <= ev.ref_start <= hi]
@@ -607,35 +605,35 @@ def call_site(site: CutSite, aln, events: List[IndelEvent],
     micro = [ev for ev in inside if ev.length <= max_indel]
     mid = [ev for ev in inside if max_indel < ev.length]
     if micro:
-        # El microindel manda en la categoría, pero los eventos intermedios
-        # (> max_indel) que solapan la ventana se CONSERVAN en la salida:
-        # forman parte del alelo y no se descartan silenciosamente.
+        # The microindel rules the category, but intermediate events
+        # (> max_indel) overlapping the window are KEPT in the output:
+        # they are part of the allele and are not silently dropped.
         reason = ""
         if mid:
-            reason = ("además evento intermedio > %d nt: %s"
+            reason = ("plus intermediate event > %d nt: %s"
                       % (max_indel, "; ".join(
                           f"{'DEL' if e.op == 'D' else 'INS'}{e.length} nt"
                           for e in mid)))
         return SiteCall(site, "MICROINDEL", events=inside, reason=reason)
     if mid:
-        return SiteCall(site, "OTRO_INDEL", events=mid,
+        return SiteCall(site, "OTHER_INDEL", events=mid,
                         reason="; ".join(
                             f"{'DEL' if e.op == 'D' else 'INS'}{e.length} nt "
                             f"(> {max_indel})" for e in mid))
     return SiteCall(site, "NO_INDEL")
 
 
-# ---------------------------------------------------------------- análisis principal
+# ---------------------------------------------------------------- main analysis
 
 def _allele_segments(ref_seq: str, lo: int, hi: int,
                      evs: list) -> List[dict]:
-    """Segmenta la ventana de referencia [lo, hi) según los eventos de un
-    alelo, para dibujar el alineamiento en la web.
+    """Segments the reference window [lo, hi) according to the events of an
+    allele, to draw the alignment on the web.
 
-    Devuelve una lista de segmentos ordenados:
-        {"t": "m", "seq": ...}  bases compartidas con la referencia
-        {"t": "d", "seq": ...} bases de la referencia DELETIONADAS en la lectura
-        {"t": "i", "seq": ...} bases INSERTADAS (no están en la referencia)
+    Returns a list of ordered segments:
+        {"t": "m", "seq": ...} bases shared with the reference
+        {"t": "d", "seq": ...} reference bases DELETED in the read
+        {"t": "i", "seq": ...} INSERTED bases (not in the reference)
     """
     segs: List[dict] = []
     cursor = lo
@@ -673,18 +671,18 @@ def run_microindel_analysis(
     snp_min_depth: int = 10,
     log=print,
 ) -> dict:
-    """Ejecuta el análisis y escribe las tres tablas TSV."""
+    """Runs the analysis and writes the three TSV tables."""
     import pandas as pd
 
     aligner = mp.Aligner(str(ref_fa), preset="map-ont", n_threads=threads,
                         best_n=5, bw=2000, bw_long=2000)
     if not aligner:
-        raise RuntimeError(f"No se pudo indexar {ref_fa}")
+        raise RuntimeError(f"Could not index {ref_fa}")
     ref_name = aligner.seq_names[0]
     ref_seq = aligner.seq(ref_name).upper()
 
-    log(f"  · localizando guías en {ref_name} ({len(ref_seq)} nt; "
-        f"tolerancia {guide_max_mismatch} discrepancia(s))")
+    log(f"  · locating guides in {ref_name} ({len(ref_seq)} nt; "
+        f"tolerance {guide_max_mismatch} mismatch(es))")
     sites = locate_cut_sites(ref_seq, guides, nuclease=nuclease,
                              max_mismatch=guide_max_mismatch, log=log)
     by_id = {s.site_id: s for s in sites}
@@ -694,7 +692,7 @@ def run_microindel_analysis(
     allele_reads: Dict[tuple, List[str]] = defaultdict(list)
     site_stats = {s.site_id: Counter() for s in sites}
     n_reads = 0
-    reads_snp_info: Dict[str, tuple] = {}   # para fondos alélicos (cs tag)
+    reads_snp_info: Dict[str, tuple] = {}   # for allelic backgrounds (cs tag)
 
     for name, seq, qual in mp.fastx_read(str(fastq_gz), read_comment=False):
         n_reads += 1
@@ -702,52 +700,52 @@ def run_microindel_analysis(
         if not hits:
             for s in sites:
                 per_read_rows.append({
-                    "read_id": name, "sitio": s.site_id,
-                    "categoria": "NOT_EVALUABLE", "motivo": "sin alineamiento",
-                    "n_eventos": 0, "eventos": "", "eventos_grandes": "",
-                    "alelo": "", "max_indel_nt": 0, "calidad_media_eventos": "",
+                    "read_id": name, "site": s.site_id,
+                    "category": "NOT_EVALUABLE", "reason": "no alignment",
+                    "n_events": 0, "events": "", "large_events": "",
+                    "allele": "", "max_indel_nt": 0, "events_mean_q": "",
                 })
                 site_stats[s.site_id]["NOT_EVALUABLE"] += 1
             continue
 
-        # Fondo alélico: sustituciones del mejor alineamiento de la lectura
+        # Allelic background: substitutions of the read's best alignment
         best = max(hits, key=lambda h: h.mlen)
         reads_snp_info[name] = _parse_cs_substitutions(best)
 
-        # Para cada sitio: el mejor alineamiento que ATRAVIESE la ventana;
-        # si ninguno la atraviesa, el más largo (para justificar NOT_EVALUABLE).
-        # Si VARIOS alineamientos atraviesan la ventana y discrepan sobre si
-        # hay evento dentro (lecturas quiméricas con flancos duplicados),
-        # el sitio se marca NOT_EVALUABLE en lugar de elegir arbitrariamente.
+        # For each site: the best alignment SPANNING the window; if none
+        # spans it, the longest one (to justify NOT_EVALUABLE).
+        # If SEVERAL alignments span the window and disagree about whether
+        # there is an event inside (chimeric reads with duplicated flanks),
+        # the site is marked NOT_EVALUABLE instead of choosing arbitrarily.
         for s in sites:
             lo, hi = s.cut_pos - window, s.cut_pos + window
-            # ventana CERRADA [lo, hi]: r_en es exclusivo → exigir r_en > hi
+            # CLOSED window [lo, hi]: r_en is exclusive → require r_en > hi
             covering = [h for h in hits
                         if h.r_st <= lo and h.r_en > hi
                         and h.mapq >= min_mapq]
             discordant = False
             if len(covering) > 1:
-                patrones = []
+                patterns = []
                 for h in covering:
                     frag_h, fq_h = _oriented_fragment(h, seq, qual)
                     evs_h, _ = _extract_events(h, frag_h, fq_h)
-                    dentro_h = [e for e in evs_h if (
+                    inside_h = [e for e in evs_h if (
                         (e.op == "D" and e.ref_start <= hi
                          and e.ref_start + e.length > lo)
                         or (e.op == "I" and lo <= e.ref_start <= hi))]
-                    patrones.append(tuple(sorted(
+                    patterns.append(tuple(sorted(
                         (e.op, e.ref_start, e.length, e.ins_seq)
-                        for e in normalize_events(dentro_h, ref_seq))))
-                if len(set(patrones)) > 1:
+                        for e in normalize_events(inside_h, ref_seq))))
+                if len(set(patterns)) > 1:
                     discordant = True
             if discordant:
                 per_read_rows.append({
-                    "read_id": name, "sitio": s.site_id,
-                    "categoria": "NOT_EVALUABLE",
-                    "motivo": "alineamientos discordantes en la ventana: " + repr(patrones),
-                    "n_eventos": 0, "eventos": "", "eventos_grandes": "",
-                    "alelo": "", "max_indel_nt": 0,
-                    "calidad_media_eventos": "",
+                    "read_id": name, "site": s.site_id,
+                    "category": "NOT_EVALUABLE",
+                    "reason": "discordant alignments within the window: " + repr(patterns),
+                    "n_events": 0, "events": "", "large_events": "",
+                    "allele": "", "max_indel_nt": 0,
+                    "events_mean_q": "",
                 })
                 site_stats[s.site_id]["NOT_EVALUABLE"] += 1
                 continue
@@ -767,263 +765,263 @@ def run_microindel_analysis(
                 max_len = max((e.length for e in evs), default=0)
                 mqs = [e.mean_q for e in evs if e.mean_q is not None]
                 per_read_rows.append({
-                    "read_id": name, "sitio": s.site_id,
-                    "categoria": call.category,
-                    "motivo": call.reason,
-                    "n_eventos": len(evs),
-                    "eventos": "; ".join(str(e) for e in evs),
-                    "eventos_grandes": "; ".join(str(e) for e in call.large_events),
-                    "alelo": f"{s.site_id}|{key}",
+                    "read_id": name, "site": s.site_id,
+                    "category": call.category,
+                    "reason": call.reason,
+                    "n_events": len(evs),
+                    "events": "; ".join(str(e) for e in evs),
+                    "large_events": "; ".join(str(e) for e in call.large_events),
+                    "allele": f"{s.site_id}|{key}",
                     "max_indel_nt": max_len,
-                    "calidad_media_eventos": f"{sum(mqs)/len(mqs):.1f}" if mqs else "",
+                    "events_mean_q": f"{sum(mqs)/len(mqs):.1f}" if mqs else "",
                 })
-            elif call.category in ("MICROINDEL", "LARGE_DEL", "OTRO_INDEL"):
-                # LARGE_DEL / OTRO_INDEL: serializar SIEMPRE los eventos
-                # (grandes y pequeños) para no perderlos silenciosamente
+            elif call.category in ("MICROINDEL", "LARGE_DEL", "OTHER_INDEL"):
+                # LARGE_DEL / OTHER_INDEL: ALWAYS serialize the events
+                # (large and small) so they are not silently lost
                 evs = normalize_events(call.events, ref_seq) if call.events else []
                 max_len = max((e.length for e in evs), default=0)
                 mqs = [e.mean_q for e in evs if e.mean_q is not None]
                 per_read_rows.append({
-                    "read_id": name, "sitio": s.site_id,
-                    "categoria": call.category,
-                    "motivo": call.reason,
-                    "n_eventos": len(evs),
-                    "eventos": "; ".join(str(e) for e in evs),
-                    "eventos_grandes": "; ".join(str(e) for e in call.large_events),
-                    "alelo": "",
+                    "read_id": name, "site": s.site_id,
+                    "category": call.category,
+                    "reason": call.reason,
+                    "n_events": len(evs),
+                    "events": "; ".join(str(e) for e in evs),
+                    "large_events": "; ".join(str(e) for e in call.large_events),
+                    "allele": "",
                     "max_indel_nt": max_len,
-                    "calidad_media_eventos": f"{sum(mqs)/len(mqs):.1f}" if mqs else "",
+                    "events_mean_q": f"{sum(mqs)/len(mqs):.1f}" if mqs else "",
                 })
             else:
                 per_read_rows.append({
-                    "read_id": name, "sitio": s.site_id,
-                    "categoria": call.category, "motivo": call.reason,
-                    "n_eventos": 0, "eventos": "", "eventos_grandes": "",
-                    "alelo": "", "max_indel_nt": 0, "calidad_media_eventos": "",
+                    "read_id": name, "site": s.site_id,
+                    "category": call.category, "reason": call.reason,
+                    "n_events": 0, "events": "", "large_events": "",
+                    "allele": "", "max_indel_nt": 0, "events_mean_q": "",
                 })
 
-    # --- Fondos alélicos por SNPs compartidos (fase de los microindels
-    # --- sobre el alelo de origen cuando el paciente es heterocigoto).
-    fondos = None
+    # --- Allelic backgrounds by shared SNPs (the phase of microindels
+    # --- over the allele of origin when the patient is heterozygous).
+    backgrounds = None
     if reads_snp_info:
-        fondos = cluster_allelic_backgrounds(
+        backgrounds = cluster_allelic_backgrounds(
             reads_snp_info, ref_seq,
             min_alt_freq=snp_min_alt_freq, min_depth=snp_min_depth,
             log=log)
 
     df_read = pd.DataFrame(per_read_rows)
     if not df_read.empty:
-        if fondos:
-            df_read["fondo_alélico"] = (
-                df_read["read_id"].map(fondos["fondo_by_read"])
-                .fillna("sin_alineamiento"))
+        if backgrounds:
+            df_read["allelic_background"] = (
+                df_read["read_id"].map(backgrounds["background_by_read"])
+                .fillna("no_alignment"))
         else:
-            df_read["fondo_alélico"] = "sin_SNPs"
-    if fondos:
-        pd.DataFrame(fondos["clusters"]).to_csv(
-            f"{out_prefix}.fondos_alélicos.tsv", sep="\t", index=False)
+            df_read["allelic_background"] = "no_SNPs"
+    if backgrounds:
+        pd.DataFrame(backgrounds["clusters"]).to_csv(
+            f"{out_prefix}.allelic_backgrounds.tsv", sep="\t", index=False)
     df_read.to_csv(f"{out_prefix}.microindels_per_read.tsv", sep="\t",
                    index=False)
 
-    # --- Resumen por sitio
+    # --- Per-site summary
     rows = []
     for s in sites:
         st = site_stats[s.site_id]
         ev = st["NO_INDEL"] + st["MICROINDEL"]
         rows.append({
-            "sitio": s.site_id,
-            "guia": s.guide_label,
-            "hebra": s.strand,
-            "corte_1based": s.cut_1based,
-            "corte_pos_0based": s.cut_pos,
-            "discrepancias_guia_vs_WT": s.mismatches,
-            "lecturas_totales": n_reads,
-            "sin_alineamiento_o_no_evaluables": st["NOT_EVALUABLE"],
-            "sitio_eliminado_por_deleccion_grande": st["LARGE_DEL"],
-            "otro_indel_intermedio": st["OTRO_INDEL"],
-            "evaluables": ev,
-            "sin_microindel": st["NO_INDEL"],
-            "con_microindel": st["MICROINDEL"],
-            "pct_microindel_sobre_evaluables": (
-                f"{100 * st['MICROINDEL'] / ev:.2f}" if ev else "n/d"),
+            "site": s.site_id,
+            "guide": s.guide_label,
+            "strand": s.strand,
+            "cut_1based": s.cut_1based,
+            "cut_pos_0based": s.cut_pos,
+            "guide_vs_WT_mismatches": s.mismatches,
+            "total_reads": n_reads,
+            "unaligned_or_not_evaluable": st["NOT_EVALUABLE"],
+            "site_removed_by_large_deletion": st["LARGE_DEL"],
+            "other_intermediate_indel": st["OTHER_INDEL"],
+            "evaluable": ev,
+            "no_microindel": st["NO_INDEL"],
+            "with_microindel": st["MICROINDEL"],
+            "pct_microindel_of_evaluable": (
+                f"{100 * st['MICROINDEL'] / ev:.2f}" if ev else "n/a"),
         })
     df_sum = pd.DataFrame(rows)
     df_sum.to_csv(f"{out_prefix}.microindels_summary.tsv", sep="\t",
                   index=False)
 
-    # --- Alelos + contexto de unión RECONSTRUIDO desde la referencia
+    # --- Alleles + junction context RECONSTRUCTED from the reference
     allele_rows = []
     allele_ids: Dict[tuple, str] = {}
     for (site_id, key), n in allele_counter.most_common():
         s = by_id[site_id]
         evs = list(key)
-        allele_ids[(site_id, key)] = f"{site_id}|alelo_{len(allele_ids) + 1:03d}"
+        allele_ids[(site_id, key)] = f"{site_id}|allele_{len(allele_ids) + 1:03d}"
         lo = max(0, s.cut_pos - 30)
         hi = min(len(ref_seq), s.cut_pos + 30)
         ref_win = ref_seq[lo:hi]
         segs = _allele_segments(ref_seq, lo, hi, evs)
-        # compatibilidad con el formato anterior ("[seq]" para inserciones)
+        # compatibility with the previous format ("[seq]" for insertions)
         read_win_txt = "".join(
             t["seq"] if t["t"] != "i" else f"[{t['seq']}]"
             for t in (segs or [{"t": "m", "seq": ref_win}]))
         ev_total = site_stats[site_id]['NO_INDEL'] + site_stats[site_id]['MICROINDEL']
         allele_rows.append({
-            "alelo": allele_ids[(site_id, key)],
-            "sitio": site_id,
-            "n_lecturas": n,
-            "pct_sobre_evaluables": f"{100 * n / ev_total:.2f}" if ev_total else "n/d",
-            "eventos": "; ".join(
+            "allele": allele_ids[(site_id, key)],
+            "site": site_id,
+            "n_reads": n,
+            "pct_of_evaluable": f"{100 * n / ev_total:.2f}" if ev_total else "n/a",
+            "events": "; ".join(
                 f"{'DEL' if op == 'D' else 'INS'}{length}nt@ref{rpos + 1}"
                 for op, rpos, length, ins in evs),
-            "secuencia_insercion": " | ".join(
+            "insertion_sequence": " | ".join(
                 ins for op, rpos, length, ins in evs if op == "I"),
-            "contexto_ref_(corte±30)": ref_win,
-            "contexto_RECONSTRUIDO_desde_ref_(corte±30)": read_win_txt,
-            "ids_lecturas": ",".join(allele_reads[(site_id, key)][:20]),
+            "ref_context_(cut±30)": ref_win,
+            "RECONSTRUCTED_from_ref_context_(cut±30)": read_win_txt,
+            "read_ids": ",".join(allele_reads[(site_id, key)][:20]),
         })
     df_alleles = pd.DataFrame(allele_rows)
     df_alleles.to_csv(f"{out_prefix}.microindels_alleles.tsv", sep="\t",
                       index=False)
 
-    # --- Alelos recurrentes por sitio, listos para el gráfico de secuencia
-    # de la web (top 8 con soporte >= 3 lecturas; incluye segmentos para
-    # dibujar el alineamiento contra la referencia).
+    # --- Recurrent alleles per site, ready for the web sequence chart
+    # (top 8 with support >= 3 reads; includes segments to draw the
+    # alignment against the reference).
     alleles_display: List[dict] = []
     for site_id in [s.site_id for s in sites]:
-        site_rows = [r for r in allele_rows if r["sitio"] == site_id]
-        site_rows.sort(key=lambda r: -r["n_lecturas"])
-        top = [r for r in site_rows if r["n_lecturas"] >= 3][:8]
+        site_rows = [r for r in allele_rows if r["site"] == site_id]
+        site_rows.sort(key=lambda r: -r["n_reads"])
+        top = [r for r in site_rows if r["n_reads"] >= 3][:8]
         if not top:
             continue
         s = by_id[site_id]
         lo = max(0, s.cut_pos - 30)
         hi = min(len(ref_seq), s.cut_pos + 30)
         alleles_display.append({
-            "sitio": site_id,
-            "corte_1based": s.cut_1based,
+            "site": site_id,
+            "cut_1based": s.cut_1based,
             "ref": ref_seq[lo:hi],
-            "corte_rel": s.cut_pos - lo,     # posición del corte en la ventana
-            "alelos": [
-                {"alelo": r["alelo"].split("|")[-1], "n_lecturas": r["n_lecturas"],
-                 "pct": r["pct_sobre_evaluables"], "eventos": r["eventos"],
-                 "segmentos": _allele_segments(
+            "cut_rel": s.cut_pos - lo,     # cut position within the window
+            "alleles": [
+                {"allele": r["allele"].split("|")[-1], "n_reads": r["n_reads"],
+                 "pct": r["pct_of_evaluable"], "events": r["events"],
+                 "segments": _allele_segments(
                      ref_seq, lo, hi,
                      [k for (sid, k), aid in allele_ids.items()
-                      if sid == site_id and aid == r["alelo"]][0])}
+                      if sid == site_id and aid == r["allele"]][0])}
                 for r in top],
         })
 
-    # Reetiquetar la columna "alelo" con ids cortos
+    # Re-label the "allele" column with short ids
     if not df_read.empty:
-        df_read["alelo"] = df_read["alelo"].replace(
+        df_read["allele"] = df_read["allele"].replace(
             {f"{sid}|{k}": aid for (sid, k), aid in allele_ids.items()})
         df_read.to_csv(f"{out_prefix}.microindels_per_read.tsv", sep="\t",
                        index=False)
 
-    # --- Haplotipos: combinación de llamadas de TODOS los sitios de corte
-    # --- en la MISMA lectura (fase cis/trans entre sitios).
-    # Solo entran lecturas evaluables (NO_INDEL o MICROINDEL) en todos los
-    # sitios; las lecturas con deleción grande o no evaluables en algún
-    # sitio se excluyen del recuento de haplotipos.
+    # --- Haplotypes: combination of the calls of ALL cut sites on the
+    # --- SAME read (cis/trans phase across sites).
+    # Only reads evaluable (NO_INDEL or MICROINDEL) at all sites enter;
+    # reads with a large deletion or not evaluable at some site are
+    # excluded from the haplotype count.
     hap_rows: list = []
     n_hap_reads = 0
     hap_file = None
     if len(sites) > 1 and not df_read.empty:
-        df_hap = df_read[df_read["categoria"].isin(["NO_INDEL", "MICROINDEL"])]
+        df_hap = df_read[df_read["category"].isin(["NO_INDEL", "MICROINDEL"])]
         if not df_hap.empty:
-            sitios_por_read = df_hap.groupby("read_id")["sitio"].nunique()
-            full_reads = sitios_por_read[
-                sitios_por_read == len(sites)].index
+            sites_per_read = df_hap.groupby("read_id")["site"].nunique()
+            full_reads = sites_per_read[
+                sites_per_read == len(sites)].index
             n_hap_reads = len(full_reads)
             if n_hap_reads:
                 per_read: Dict[str, list] = {}
                 for _, r in df_hap[df_hap["read_id"].isin(full_reads)] \
                         .iterrows():
-                    fondo = (r.get("fondo_alélico")
-                             if isinstance(r.get("fondo_alélico"), str)
-                             else None) or "s/fondo"
+                    bg = (r.get("allelic_background")
+                          if isinstance(r.get("allelic_background"), str)
+                          else None) or "no_background"
                     per_read.setdefault(r["read_id"], []).append(
-                        (fondo, r["sitio"], r["categoria"], r["alelo"]))
+                        (bg, r["site"], r["category"], r["allele"]))
                 combo_counts = Counter(
                     (v[0][0], tuple(sorted(x[1:] for x in v)))
                     for v in per_read.values())
                 for i, (combo, n) in enumerate(combo_counts.most_common(), 1):
-                    fondo, llamadas = combo
+                    bg, calls = combo
                     row = {
-                        "haplotipo": f"hap_{i:03d}",
-                        "fondo_alélico": fondo,
-                        "n_lecturas": n,
-                        "pct_sobre_faseables": round(
+                        "haplotype": f"hap_{i:03d}",
+                        "allelic_background": bg,
+                        "n_reads": n,
+                        "pct_of_phasable": round(
                             100 * n / n_hap_reads, 2),
                     }
-                    for sitio, cat, alelo in llamadas:
-                        row[sitio] = (
-                            alelo if cat == "MICROINDEL" and alelo
-                            else "sin_indel" if cat == "NO_INDEL"
+                    for site, cat, allele in calls:
+                        row[site] = (
+                            allele if cat == "MICROINDEL" and allele
+                            else "no_indel" if cat == "NO_INDEL"
                             else cat)
                     hap_rows.append(row)
-                hap_file = f"{out_prefix}.microindels_haplotipos.tsv"
+                hap_file = f"{out_prefix}.microindels_haplotypes.tsv"
                 pd.DataFrame(hap_rows).to_csv(hap_file, sep="\t",
                                               index=False)
-                log(f"  · haplotipos: {n_hap_reads} lecturas faseables en "
-                    f"{len(sites)} sitios, {len(hap_rows)} combinaciones "
+                log(f"  · haplotypes: {n_hap_reads} phasable reads across "
+                    f"{len(sites)} sites, {len(hap_rows)} combinations "
                     f"(cis/trans)")
 
-    # Comprobación de coherencia numerador/denominador
+    # Numerator/denominator coherence check
     for s in sites:
         st = site_stats[s.site_id]
         total_calls = sum(st.values())
         assert total_calls == n_reads, \
-            f"{s.site_id}: {total_calls} llamadas != {n_reads} lecturas"
+            f"{s.site_id}: {total_calls} calls != {n_reads} reads"
 
-    log(f"  · microindels: {n_reads} lecturas, {len(sites)} sitios, "
-        f"{sum(1 for r in per_read_rows if r['categoria'] == 'MICROINDEL')} "
-        f"llamadas con microindel")
+    log(f"  · microindels: {n_reads} reads, {len(sites)} sites, "
+        f"{sum(1 for r in per_read_rows if r['category'] == 'MICROINDEL')} "
+        f"calls with a microindel")
 
-    # Guías solicitadas que NO se localizaron en el amplicón WT: se avisa de
-    # forma explícita (antes se omitían en silencio y solo quedaba un aviso
-    # enterrado en el registro).
-    encontradas = {s.guide_label for s in sites}
-    no_localizadas = [lbl for lbl in guides if lbl not in encontradas]
-    for lbl in no_localizadas:
-        log(f"  [AVISO] La guía '{lbl}' NO se localiza en el amplicón WT: "
-            f"se omite en el análisis de microindels. Revisa que la secuencia "
-            f"corresponde al alelo salvaje (no al editado) y que no atraviesa "
-            f"la unión de la deleción.")
+    # Requested guides NOT located in the WT amplicon: an explicit warning
+    # is issued (previously they were silently omitted with only a note
+    # buried in the log).
+    found = {s.guide_label for s in sites}
+    not_found = [lbl for lbl in guides if lbl not in found]
+    for lbl in not_found:
+        log(f"  [WARNING] Guide '{lbl}' is NOT located in the WT amplicon: "
+            f"it is omitted from the microindel analysis. Check that the "
+            f"sequence matches the wild-type allele (not the edited one) "
+            f"and that it does not span the deletion junction.")
 
     return {
         "n_reads": n_reads,
         "n_sites": len(sites),
         "sites": [s.site_id for s in sites],
         "alleles_display": alleles_display,
-        "guias_no_localizadas": no_localizadas,
+        "guides_not_found": not_found,
         "summary": df_sum.to_dict("records"),
-        "haplotipos": {
-            "n_faseables": n_hap_reads,
+        "haplotypes": {
+            "n_phasable": n_hap_reads,
             "rows": hap_rows,
         },
-        "fondos_alélicos": (
-            {"n_snps": len(fondos["snps"]), "snps": fondos["snps"],
-             "clusters": fondos["clusters"]}
-            if fondos else None
+        "allelic_backgrounds": (
+            {"n_snps": len(backgrounds["snps"]), "snps": backgrounds["snps"],
+             "clusters": backgrounds["clusters"]}
+            if backgrounds else None
         ),
         "files": {
             "per_read": f"{out_prefix}.microindels_per_read.tsv",
             "summary": f"{out_prefix}.microindels_summary.tsv",
             "alleles": f"{out_prefix}.microindels_alleles.tsv",
-            **({"haplotipos": hap_file} if hap_file else {}),
-            **({"fondos": f"{out_prefix}.fondos_alélicos.tsv"} if fondos else {}),
+            **({"haplotypes": hap_file} if hap_file else {}),
+            **({"backgrounds": f"{out_prefix}.allelic_backgrounds.tsv"} if backgrounds else {}),
         },
     }
 
 
 def parse_guides(text: str) -> Dict[str, str]:
     """
-    Analiza el texto del formulario/servidor: una guía por línea.
-      - 'ACGT...ACGT'                  → etiqueta automática guia_1…
-      - 'mi_etiqueta: ACGT...ACGT'     → etiqueta personalizada
-      - 'mi_etiqueta<TAB>ACGT...ACGT'
-    Acepta ARN (U) o ADN (T).
+    Parses the form/server text: one guide per line.
+      - 'ACGT...ACGT'                  → automatic label guide_1…
+      - 'my_label: ACGT...ACGT'        → custom label
+      - 'my_label<TAB>ACGT...ACGT'
+    Accepts RNA (U) or DNA (T).
     """
     guides: Dict[str, str] = {}
     for i, line in enumerate(text.splitlines(), 1):
@@ -1032,12 +1030,12 @@ def parse_guides(text: str) -> Dict[str, str]:
             continue
         if ":" in line:
             label, seq = line.split(":", 1)
-            label = label.strip() or f"guia_{i}"
+            label = label.strip() or f"guide_{i}"
         elif "\t" in line:
             label, seq = line.split("\t", 1)
-            label = label.strip() or f"guia_{i}"
+            label = label.strip() or f"guide_{i}"
         else:
-            label, seq = f"guia_{i}", line
+            label, seq = f"guide_{i}", line
         seq = _norm_guide(seq.strip().replace(" ", ""))
         if seq:
             guides[label] = seq

@@ -25,18 +25,23 @@ const jobJson = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 
 function makeEl(id) {
   return {
-    id, _html: '', style: {}, href: '', textContent: '',
+    id, _html: '', style: {}, href: '', textContent: '', dataset: {},
     set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
     appendChild(c) { this._html += (c && c._html) || ''; },
+    addEventListener: () => {},
   };
 }
 const elements = {};
 global.document = {
+  title: '',
+  documentElement: { lang: '' },
   getElementById: (id) => (elements[id] = elements[id] || makeEl(id)),
   querySelector: () => makeEl('tbody'),
+  querySelectorAll: () => [],
   createElement: () => makeEl('tr'),
   addEventListener: () => {},
 };
+global.localStorage = { getItem: () => null, setItem: () => {} };
 global.location = { origin: 'http://test', pathname: '/job/x' };
 global.fetch = async () => ({ ok: true, json: async () => jobJson });
 const errores = [];
@@ -75,10 +80,10 @@ JOB = {
     "result": {
         "classification": {
             "summary": [
-                {"class": "WT", "description": "salvaje", "reads": 50,
+                {"class": "WT", "description": "wild type", "reads": 50,
                  "frequency_pct": 50.0},
                 {"class": "CALIB_EXP_FP",
-                 "description": "Falsos positivos esperados bajo H0",
+                 "description": "Expected false positives under H0",
                  "reads": 0.99, "frequency_pct": ""},
                 {"class": "TOTAL", "description": "total", "reads": 100,
                  "frequency_pct": 100.0},
@@ -86,19 +91,19 @@ JOB = {
         },
         "microindels": {
             "summary": [
-                {"sitio": "guia_1@2017", "con_microindel": 3,
-                 "pct_microindel_sobre_evaluables": "4.00"},
+                {"site": "guide_1@2017", "with_microindel": 3,
+                 "pct_microindel_of_evaluable": "4.00"},
             ],
             "alleles_display": [
                 {
-                    "sitio": "guia_1@2017",
-                    "corte_1based": "entre 2017 y 2018",
+                    "site": "guide_1@2017",
+                    "cut_1based": "between 2017 and 2018",
                     "ref": "ACGTACGTACGTACGTACGT",
-                    "corte_rel": 10,
-                    "alelos": [
-                        {"alelo": "alelo_001", "n_lecturas": 5, "pct": "6.25",
-                         "eventos": "DEL3nt@ref2014",
-                         "segmentos": [
+                    "cut_rel": 10,
+                    "alleles": [
+                        {"allele": "allele_001", "n_reads": 5, "pct": "6.25",
+                         "events": "DEL3nt@ref2014",
+                         "segments": [
                              {"t": "m", "seq": "ACGTACGTAC"},
                              {"t": "d", "seq": "GTA"},
                              {"t": "i", "seq": "TT"},
@@ -110,20 +115,20 @@ JOB = {
         },
         "deletion_view": {
             "ref_len": 3000,
-            "esperada": {"start": 999, "end": 2000},
-            "cortes": [{"sitio": "guia_1@1005", "pos": 1005}],
-            "deleciones": [
+            "expected": {"start": 999, "end": 2000},
+            "cuts": [{"site": "guide_1@1005", "pos": 1005}],
+            "deletions": [
                 {"start": 1000, "end": 1999, "length": 999, "n": 40,
-                 "pct": 40.0, "ins_total": 0, "desde_guia": "guia_1@1005",
-                 "hasta_guia": "", "etiqueta": "guia_1@1005",
-                 "flanco5": [
+                 "pct": 40.0, "ins_total": 0, "from_guide": "guide_1@1005",
+                 "to_guide": "", "label": "guide_1@1005",
+                 "flank5": [
                      {"t": "m", "seq": "AAAACCCCGGGGTTTTAAAACCCC"},
                      {"t": "d", "seq": "GGGT"},
                      {"t": "i", "seq": "TTT"},
                      {"t": "m", "seq": "AA"}],
-                 "flanco3": [
+                 "flank3": [
                      {"t": "m", "seq": "TTTTGGGGCCCCAAAATTTTGGGGCCCCA"}],
-                 "ins_union": "AC"},
+                 "junction_insertion": "AC"},
             ],
         },
         "files": {},

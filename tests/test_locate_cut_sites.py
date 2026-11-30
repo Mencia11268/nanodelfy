@@ -83,7 +83,7 @@ def test_aviso_protospacer_atipico(capsys):
     neg = [s for s in sites if s.strand == "-"][0]
     # p=4, L=22: nicks 4+22-18=8 y 4+22-23=3 → región (3, 8), 5 nt
     assert neg.cut_region == (3, 8)
-    assert "AVISO" in capsys.readouterr().out
+    assert "WARNING" in capsys.readouterr().out
 
 
 def test_guia_con_una_discrepancia_vs_wt():

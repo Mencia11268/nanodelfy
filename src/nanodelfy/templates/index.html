@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>nanodelfy — análisis de deleciones Nanopore</title>
+  <title data-i18n="title">nanodelfy — Nanopore deletion analysis</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
   <link rel="icon" type="image/png" sizes="128x128" href="/static/favicon-128.png">
   <link rel="stylesheet" href="/static/style.css">
@@ -12,219 +12,378 @@
 <div class="container">
   <header>
     <h1><img src="/static/logo.png" alt="nanodelfy" class="logo"></h1>
-    <div class="subtitle">
-      Validación y cuantificación de deleciones en amplicones secuenciados con Nanopore.
+    <button type="button" id="lang-toggle" title="Cambiar idioma / switch language">ES</button>
+    <div class="subtitle" data-i18n="subtitle">
+      Validation and quantification of deletions in Nanopore-sequenced amplicons.
     </div>
   </header>
 
-  <div class="info-box">
-    Sube tus lecturas y el amplicón silvestre, define dónde se encuentra la deleción esperada,
-    y obtén BAMs listos para IGV con la clasificación cuantitativa de cada lectura.
+  <div class="info-box" data-i18n="infobox">
+    Upload your reads and the wild-type amplicon, define where the expected
+    deletion is located, and get IGV-ready BAMs with a quantitative
+    classification of every read.
   </div>
 
   <form id="run-form">
 
     <div class="card">
-      <h2><span class="step">1</span>Archivos de entrada</h2>
+      <h2><span class="step">1</span><span data-i18n="step1_title">Input files</span></h2>
       <div class="field">
-        <label>Lecturas Nanopore (uno o varios FASTQ o FASTQ.gz)</label>
+        <label data-i18n="label_fastq">Nanopore reads (one or more FASTQ or FASTQ.gz)</label>
         <input type="file" name="fastq" accept=".fastq,.fq,.fastq.gz,.fq.gz" multiple required>
-        <div class="hint">Puedes seleccionar varios archivos: se analizan
-          todos con las mismas condiciones, uno por muestra. Cada muestra
-          toma el nombre de su archivo.</div>
+        <div class="hint" data-i18n="hint_fastq">You can select several files: they are all
+          analyzed under the same conditions, one per sample. Each sample
+          is named after its file.</div>
       </div>
       <div class="field">
-        <label>Amplicón silvestre (FASTA)</label>
+        <label data-i18n="label_wt">Wild-type amplicon (FASTA)</label>
         <input type="file" name="wt_fasta" accept=".fa,.fasta,.fna" required>
-        <div class="hint">Un único registro FASTA, normalmente ~3.2 kb</div>
+        <div class="hint" data-i18n="hint_wt">A single FASTA record, typically ~3.2 kb</div>
       </div>
       <div class="field">
-        <label>Nombre del análisis (opcional)</label>
-        <input type="text" name="sample_name" value="" placeholder="opcional">
-        <div class="hint">Etiqueta para la cabecera de la página de
-          resultados; por defecto, el nombre de la muestra (o del primer
-          archivo si subes varios)</div>
+        <label data-i18n="label_name">Analysis name (optional)</label>
+        <input type="text" name="sample_name" value="" placeholder="optional" data-i18n-ph="ph_name">
+        <div class="hint" data-i18n="hint_name">Label for the header of the results
+          page; by default, the sample name (or that of the first file
+          if you upload several)</div>
       </div>
     </div>
 
     <div class="card">
-      <h2><span class="step">2</span>Coordenadas de la deleción esperada</h2>
+      <h2><span class="step">2</span><span data-i18n="step2_title">Expected deletion coordinates</span></h2>
       <div class="row">
         <div class="field">
-          <label>Inicio (1-based)</label>
+          <label data-i18n="label_start">Start (1-based)</label>
           <input type="number" name="deletion_start" min="1" placeholder="auto">
         </div>
         <div class="field">
-          <label>Fin (1-based, inclusivo)</label>
+          <label data-i18n="label_end">End (1-based, inclusive)</label>
           <input type="number" name="deletion_end" min="2" placeholder="auto">
         </div>
         <div class="field">
-          <label>Tamaño calculado</label>
+          <label data-i18n="label_size">Calculated size</label>
           <input type="text" id="del-size" value="" readonly>
-          <div class="hint">Se actualiza automáticamente</div>
+          <div class="hint" data-i18n="hint_size">Updated automatically</div>
         </div>
       </div>
-      <div class="hint">Déjalas vacías para calcularlas automáticamente a partir
-        de los cortes de dos o más guías introducidas en el paso 4 (según la
-        nucleasa seleccionada).</div>
+      <div class="hint" data-i18n="hint_autocalc">Leave them empty to derive them automatically from
+        the cuts of two or more guides entered in step 4 (according to the
+        selected nuclease).</div>
     </div>
 
     <div class="card">
-      <h2><span class="step">3</span>Parámetros</h2>
-      <span class="advanced-toggle" id="toggle-advanced">▸ Mostrar parámetros avanzados</span>
+      <h2><span class="step">3</span><span data-i18n="step3_title">Parameters</span></h2>
+      <span class="advanced-toggle" id="toggle-advanced" data-i18n="advanced_show">&#9656; Show advanced parameters</span>
       <div class="advanced" id="advanced">
         <div class="row">
           <div class="field">
-            <label>Calidad mínima (chopper Q)</label>
+            <label data-i18n="label_min_quality">Minimum quality (chopper Q)</label>
             <input type="number" name="min_quality" value="10" min="0">
           </div>
           <div class="field">
-            <label>Longitud mínima (nt)</label>
+            <label data-i18n="label_min_length">Minimum length (nt)</label>
             <input type="number" name="min_length" value="800" min="0">
           </div>
           <div class="field">
-            <label>Longitud máxima (nt)</label>
+            <label data-i18n="label_max_length">Maximum length (nt)</label>
             <input type="number" name="max_length" value="4000" min="0">
           </div>
         </div>
         <div class="row">
           <div class="field">
-            <label>Tolerancia breakpoint (nt)</label>
+            <label data-i18n="label_breakpoint_tol">Breakpoint tolerance (nt)</label>
             <input type="number" name="breakpoint_tolerance" value="20" min="0">
-            <div class="hint">Ventana para DEL_EXACT</div>
+            <div class="hint" data-i18n="hint_breakpoint">Window for DEL_EXACT</div>
           </div>
           <div class="field">
-            <label>Ventana NHEJ (nt)</label>
+            <label data-i18n="label_nhej_window">NHEJ window (nt)</label>
             <input type="number" name="nhej_search_window" value="500" min="0">
-            <div class="hint">Resección máxima admitida en cada breakpoint</div>
+            <div class="hint" data-i18n="hint_nhej">Maximum resection allowed at each breakpoint</div>
           </div>
           <div class="field">
-            <label>Inserción mín. en unión (nt)</label>
+            <label data-i18n="label_min_ins">Minimum insertion at junction (nt)</label>
             <input type="number" name="min_junction_insertion" value="5" min="0">
-            <div class="hint">≥ este valor → DEL_WITH_INSERTION</div>
+            <div class="hint" data-i18n="hint_min_ins">&#8805; this value &rarr; DEL_WITH_INSERTION</div>
           </div>
         </div>
         <div class="row">
           <div class="field">
-            <label>Tamaño mínimo de SV (nt)</label>
+            <label data-i18n="label_min_sv">Minimum SV size (nt)</label>
             <input type="number" name="min_sv_deletion" value="1500" min="0">
           </div>
           <div class="field">
-            <label>MAPQ mínima</label>
+            <label data-i18n="label_mapq">Minimum MAPQ</label>
             <input type="number" name="min_mapq" value="20" min="0">
           </div>
           <div class="field">
-            <label>Cobertura mín. REF_EDIT</label>
+            <label data-i18n="label_edit_cov">Minimum REF_EDIT coverage</label>
             <input type="number" name="min_edit_ref_coverage" value="0.90" min="0" max="1" step="0.01">
           </div>
         </div>
         <div class="row">
           <div class="field">
-            <label>WT longitud mín. (nt)</label>
+            <label data-i18n="label_wt_min">WT minimum length (nt)</label>
             <input type="number" name="wt_min" value="2800" min="0">
           </div>
           <div class="field">
-            <label>WT longitud máx. (nt)</label>
+            <label data-i18n="label_wt_max">WT maximum length (nt)</label>
             <input type="number" name="wt_max" value="3500" min="0">
           </div>
           <div class="field">
-            <!-- hueco para mantener la rejilla alineada -->
+            <!-- empty slot to keep the grid aligned -->
           </div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h2><span class="step">4</span>Microindels en cortes de guía (opcional)</h2>
+      <h2><span class="step">4</span><span data-i18n="step4_title">Microindels at guide cuts (optional)</span></h2>
       <div class="field">
-        <label>Secuencias de guías (una por línea)</label>
-        <textarea name="guides" rows="3" placeholder="guia_1: TCCTATTCTCTAGAAAGTAT&#10;guia_2: ACCTG..." style="font-family:monospace;"></textarea>
-        <div class="hint">Protospacer en ADN o ARN (U/T): 20 nt para Cas9, 23-24 nt para Cas12a.
-          Se busca en ambas hebras del amplicón. Con dos o más guías se calcula además el
-          tamaño teórico de la deleción según la nucleasa. Deja vacío para omitir el análisis.</div>
+        <label data-i18n="label_guides">Guide sequences (one per line)</label>
+        <textarea name="guides" rows="3" placeholder="guide_1: TCCTATTCTCTAGAAAGTAT&#10;guide_2: ACCTG..." data-i18n-ph="ph_guides" style="font-family:monospace;"></textarea>
+        <div class="hint" data-i18n="hint_guides">Protospacer in DNA or RNA (U/T): 20 nt for Cas9, 23-24 nt for Cas12a.
+          Both strands of the amplicon are searched. With two or more guides the
+          theoretical deletion size is also calculated according to the nuclease.
+          Leave empty to skip this analysis.</div>
       </div>
       <div class="field">
-        <label>Tolerancia de discrepancias guía-WT</label>
+        <label data-i18n="label_guide_mismatch">Guide-WT mismatch tolerance</label>
         <input type="number" name="guide_max_mismatch" value="1" min="0" max="3">
-        <div class="hint">Discrepancias permitidas entre la guía y el amplicón WT.
-          Útil para guías específicas de un alelo que difiera en alguna base del
-          salvaje (0 = coincidencia exacta).</div>
+        <div class="hint" data-i18n="hint_guide_mismatch">Mismatches allowed between the guide and the WT amplicon.
+          Useful for allele-specific guides that differ from the wild type in
+          one base (0 = exact match).</div>
       </div>
       <div class="row">
         <div class="field">
-          <label>Frecuencia mín. SNP (fondo alélico)</label>
+          <label data-i18n="label_snp_freq">Minimum SNP frequency (allelic background)</label>
           <input type="number" name="snp_min_alt_freq" value="0.20" min="0.05" max="0.5" step="0.01">
-          <div class="hint">Frecuencia mínima de una base alterna para contar como
-            SNP y separar fondos alélicos del paciente (heterocigosidad ~0,5).</div>
+          <div class="hint" data-i18n="hint_snp_freq">Minimum frequency of an alternate base to count as
+            a SNP and separate the patient's allelic backgrounds (heterozygosity ~0.5).</div>
         </div>
         <div class="field">
-          <label>Profundidad mín. SNP</label>
+          <label data-i18n="label_snp_depth">Minimum SNP depth</label>
           <input type="number" name="snp_min_depth" value="10" min="1">
-          <div class="hint">Lecturas mínimas que deben cubrir una posición para
-            evaluarla como SNP.</div>
+          <div class="hint" data-i18n="hint_snp_depth">Minimum reads that must cover a position to
+            evaluate it as a SNP.</div>
         </div>
       </div>
       <div class="field">
-        <label>Calibración estadística del ruido</label>
+        <label data-i18n="label_calibration">Statistical noise calibration</label>
         <select name="calibration">
-          <option value="true" selected>Activada — p-valores empíricos con las lecturas WT de la muestra</option>
-          <option value="false">Desactivada</option>
+          <option value="true" selected data-i18n="opt_cal_on">Enabled — empirical p-values with the sample's WT reads</option>
+          <option value="false" data-i18n="opt_cal_off">Disabled</option>
         </select>
       </div>
       <div class="field">
-        <label>Nucleasa</label>
+        <label data-i18n="label_nuclease">Nuclease</label>
         <select name="nuclease">
-          <option value="cas9" selected>Cas9 — PAM NGG, corte romo 3 nt aguas arriba del PAM</option>
-          <option value="cas12a">Cas12a — PAM TTTV, corte escalonado (nicks 18 y 23 nt)</option>
+          <option value="cas9" selected data-i18n="opt_cas9">Cas9 — NGG PAM, blunt cut 3 nt upstream of the PAM</option>
+          <option value="cas12a" data-i18n="opt_cas12a">Cas12a — TTTV PAM, staggered cut (nicks at 18 and 23 nt)</option>
         </select>
       </div>
       <div class="row">
         <div class="field">
-          <label>Ventana alrededor del corte (nt)</label>
+          <label data-i18n="label_mi_window">Window around the cut (nt)</label>
           <input type="number" name="microindel_window" value="20" min="1">
         </div>
         <div class="field">
-          <label>Tamaño máx. de microindel (nt)</label>
+          <label data-i18n="label_mi_max">Maximum microindel size (nt)</label>
           <input type="number" name="microindel_max_indel" value="50" min="1">
         </div>
         <div class="field">
-          <label>Umbral deleción grande (nt)</label>
+          <label data-i18n="label_mi_large">Large deletion threshold (nt)</label>
           <input type="number" name="microindel_large_del_threshold" value="100" min="1">
-          <div class="hint">Deleciones ≥ este tamaño que afectan al sitio se contabilizan aparte</div>
+          <div class="hint" data-i18n="hint_mi_large">Deletions &#8805; this size affecting the site are counted separately</div>
         </div>
       </div>
     </div>
 
-    <button type="submit" class="primary" id="submit-btn">Analizar</button>
+    <button type="submit" class="primary" id="submit-btn" data-i18n="submit">Analyze</button>
   </form>
 </div>
 
-<footer>nanodelfy · ejecución 100% local · v1.1.3</footer>
+<footer data-i18n="footer">nanodelfy · 100% local execution · v1.3.0</footer>
 
 <script>
-  // Actualizar tamaño de deleción
+  // ---------- i18n ----------
+  const I18N = {
+    en: {
+      title: "nanodelfy — Nanopore deletion analysis",
+      subtitle: "Validation and quantification of deletions in Nanopore-sequenced amplicons.",
+      infobox: "Upload your reads and the wild-type amplicon, define where the expected deletion is located, and get IGV-ready BAMs with a quantitative classification of every read.",
+      step1_title: "Input files",
+      label_fastq: "Nanopore reads (one or more FASTQ or FASTQ.gz)",
+      hint_fastq: "You can select several files: they are all analyzed under the same conditions, one per sample. Each sample is named after its file.",
+      label_wt: "Wild-type amplicon (FASTA)",
+      hint_wt: "A single FASTA record, typically ~3.2 kb",
+      label_name: "Analysis name (optional)",
+      hint_name: "Label for the header of the results page; by default, the sample name (or that of the first file if you upload several)",
+      ph_name: "optional",
+      step2_title: "Expected deletion coordinates",
+      label_start: "Start (1-based)",
+      label_end: "End (1-based, inclusive)",
+      label_size: "Calculated size",
+      hint_size: "Updated automatically",
+      hint_autocalc: "Leave them empty to derive them automatically from the cuts of two or more guides entered in step 4 (according to the selected nuclease).",
+      step3_title: "Parameters",
+      advanced_show: "\u25B8 Show advanced parameters",
+      advanced_hide: "\u25BE Hide advanced parameters",
+      label_min_quality: "Minimum quality (chopper Q)",
+      label_min_length: "Minimum length (nt)",
+      label_max_length: "Maximum length (nt)",
+      label_breakpoint_tol: "Breakpoint tolerance (nt)",
+      hint_breakpoint: "Window for DEL_EXACT",
+      label_nhej_window: "NHEJ window (nt)",
+      hint_nhej: "Maximum resection allowed at each breakpoint",
+      label_min_ins: "Minimum insertion at junction (nt)",
+      hint_min_ins: "\u2265 this value \u2192 DEL_WITH_INSERTION",
+      label_min_sv: "Minimum SV size (nt)",
+      label_mapq: "Minimum MAPQ",
+      label_edit_cov: "Minimum REF_EDIT coverage",
+      label_wt_min: "WT minimum length (nt)",
+      label_wt_max: "WT maximum length (nt)",
+      step4_title: "Microindels at guide cuts (optional)",
+      label_guides: "Guide sequences (one per line)",
+      ph_guides: "guide_1: TCCTATTCTCTAGAAAGTAT\n guide_2: ACCTG...",
+      hint_guides: "Protospacer in DNA or RNA (U/T): 20 nt for Cas9, 23-24 nt for Cas12a. Both strands of the amplicon are searched. With two or more guides the theoretical deletion size is also calculated according to the nuclease. Leave empty to skip this analysis.",
+      label_guide_mismatch: "Guide-WT mismatch tolerance",
+      hint_guide_mismatch: "Mismatches allowed between the guide and the WT amplicon. Useful for allele-specific guides that differ from the wild type in one base (0 = exact match).",
+      label_snp_freq: "Minimum SNP frequency (allelic background)",
+      hint_snp_freq: "Minimum frequency of an alternate base to count as a SNP and separate the patient's allelic backgrounds (heterozygosity ~0.5).",
+      label_snp_depth: "Minimum SNP depth",
+      hint_snp_depth: "Minimum reads that must cover a position to evaluate it as a SNP.",
+      label_calibration: "Statistical noise calibration",
+      opt_cal_on: "Enabled — empirical p-values with the sample's WT reads",
+      opt_cal_off: "Disabled",
+      label_nuclease: "Nuclease",
+      opt_cas9: "Cas9 — NGG PAM, blunt cut 3 nt upstream of the PAM",
+      opt_cas12a: "Cas12a — TTTV PAM, staggered cut (nicks at 18 and 23 nt)",
+      label_mi_window: "Window around the cut (nt)",
+      label_mi_max: "Maximum microindel size (nt)",
+      label_mi_large: "Large deletion threshold (nt)",
+      hint_mi_large: "Deletions \u2265 this size affecting the site are counted separately",
+      submit: "Analyze",
+      submitting: "Uploading files...",
+      footer: "nanodelfy \u00B7 100% local execution \u00B7 v1.3.0",
+      auto_guides: "auto (guides)",
+      unknown_error: "Unknown error",
+      error_alert: "Error: "
+    },
+    es: {
+      title: "nanodelfy — análisis de deleciones Nanopore",
+      subtitle: "Validación y cuantificación de deleciones en amplicones secuenciados con Nanopore.",
+      infobox: "Sube tus lecturas y el amplicón silvestre, define dónde se encuentra la deleción esperada, y obtén BAMs listos para IGV con la clasificación cuantitativa de cada lectura.",
+      step1_title: "Archivos de entrada",
+      label_fastq: "Lecturas Nanopore (uno o varios FASTQ o FASTQ.gz)",
+      hint_fastq: "Puedes seleccionar varios archivos: se analizan todos con las mismas condiciones, uno por muestra. Cada muestra toma el nombre de su archivo.",
+      label_wt: "Amplicón silvestre (FASTA)",
+      hint_wt: "Un único registro FASTA, normalmente ~3.2 kb",
+      label_name: "Nombre del análisis (opcional)",
+      hint_name: "Etiqueta para la cabecera de la página de resultados; por defecto, el nombre de la muestra (o del primer archivo si subes varios)",
+      ph_name: "opcional",
+      step2_title: "Coordenadas de la deleción esperada",
+      label_start: "Inicio (1-based)",
+      label_end: "Fin (1-based, inclusivo)",
+      label_size: "Tamaño calculado",
+      hint_size: "Se actualiza automáticamente",
+      hint_autocalc: "Déjalas vacías para calcularlas automáticamente a partir de los cortes de dos o más guías introducidas en el paso 4 (según la nucleasa seleccionada).",
+      step3_title: "Parámetros",
+      advanced_show: "\u25B8 Mostrar parámetros avanzados",
+      advanced_hide: "\u25BE Ocultar parámetros avanzados",
+      label_min_quality: "Calidad mínima (chopper Q)",
+      label_min_length: "Longitud mínima (nt)",
+      label_max_length: "Longitud máxima (nt)",
+      label_breakpoint_tol: "Tolerancia breakpoint (nt)",
+      hint_breakpoint: "Ventana para DEL_EXACT",
+      label_nhej_window: "Ventana NHEJ (nt)",
+      hint_nhej: "Resección máxima admitida en cada breakpoint",
+      label_min_ins: "Inserción mín. en unión (nt)",
+      hint_min_ins: "\u2265 este valor \u2192 DEL_WITH_INSERTION",
+      label_min_sv: "Tamaño mínimo de SV (nt)",
+      label_mapq: "MAPQ mínima",
+      label_edit_cov: "Cobertura mín. REF_EDIT",
+      label_wt_min: "WT longitud mín. (nt)",
+      label_wt_max: "WT longitud máx. (nt)",
+      step4_title: "Microindels en cortes de guía (opcional)",
+      label_guides: "Secuencias de guías (una por línea)",
+      ph_guides: "guia_1: TCCTATTCTCTAGAAAGTAT\n guia_2: ACCTG...",
+      hint_guides: "Protospacer en ADN o ARN (U/T): 20 nt para Cas9, 23-24 nt para Cas12a. Se busca en ambas hebras del amplicón. Con dos o más guías se calcula además el tamaño teórico de la deleción según la nucleasa. Deja vacío para omitir el análisis.",
+      label_guide_mismatch: "Tolerancia de discrepancias guía-WT",
+      hint_guide_mismatch: "Discrepancias permitidas entre la guía y el amplicón WT. Útil para guías específicas de un alelo que difiera en alguna base del salvaje (0 = coincidencia exacta).",
+      label_snp_freq: "Frecuencia mín. SNP (fondo alélico)",
+      hint_snp_freq: "Frecuencia mínima de una base alterna para contar como SNP y separar fondos alélicos del paciente (heterocigosidad ~0,5).",
+      label_snp_depth: "Profundidad mín. SNP",
+      hint_snp_depth: "Lecturas mínimas que deben cubrir una posición para evaluarla como SNP.",
+      label_calibration: "Calibración estadística del ruido",
+      opt_cal_on: "Activada — p-valores empíricos con las lecturas WT de la muestra",
+      opt_cal_off: "Desactivada",
+      label_nuclease: "Nucleasa",
+      opt_cas9: "Cas9 — PAM NGG, corte romo 3 nt aguas arriba del PAM",
+      opt_cas12a: "Cas12a — PAM TTTV, corte escalonado (nicks 18 y 23 nt)",
+      label_mi_window: "Ventana alrededor del corte (nt)",
+      label_mi_max: "Tamaño máx. de microindel (nt)",
+      label_mi_large: "Umbral deleción grande (nt)",
+      hint_mi_large: "Deleciones \u2265 este tamaño que afectan al sitio se contabilizan aparte",
+      submit: "Analizar",
+      submitting: "Subiendo archivos...",
+      footer: "nanodelfy \u00B7 ejecución 100% local \u00B7 v1.3.0",
+      auto_guides: "auto (guías)",
+      unknown_error: "Error desconocido",
+      error_alert: "Error: "
+    }
+  };
+
+  let LANG = localStorage.getItem("nanodelfy_lang") || "en";
+  if (!I18N[LANG]) LANG = "en";
+
+  function applyLang() {
+    const dict = I18N[LANG];
+    document.documentElement.lang = LANG;
+    document.title = dict.title;
+    document.querySelectorAll("[data-i18n]").forEach(function(el) {
+      const k = el.getAttribute("data-i18n");
+      if (dict[k] !== undefined) el.innerHTML = dict[k];
+    });
+    document.querySelectorAll("[data-i18n-ph]").forEach(function(el) {
+      const k = el.getAttribute("data-i18n-ph");
+      if (dict[k] !== undefined) el.placeholder = dict[k];
+    });
+    document.getElementById("lang-toggle").textContent = LANG === "en" ? "ES" : "EN";
+    const advOpen = document.getElementById("advanced").classList.contains("open");
+    document.getElementById("toggle-advanced").innerHTML =
+      advOpen ? dict.advanced_hide : dict.advanced_show;
+    document.getElementById("submit-btn").textContent = dict.submit;
+    updateDelSize();
+  }
+
+  document.getElementById("lang-toggle").addEventListener("click", function() {
+    LANG = LANG === "en" ? "es" : "en";
+    localStorage.setItem("nanodelfy_lang", LANG);
+    applyLang();
+  });
+
+  // Update deletion size
   function updateDelSize() {
     const s = parseInt(document.querySelector('[name=deletion_start]').value) || 0;
     const e = parseInt(document.querySelector('[name=deletion_end]').value) || 0;
     if (e >= s && s > 0) {
       document.getElementById('del-size').value = (e - s + 1) + ' nt';
     } else if (!s && !e) {
-      document.getElementById('del-size').value = 'auto (guías)';
+      document.getElementById('del-size').value = I18N[LANG].auto_guides;
     } else {
       document.getElementById('del-size').value = '';
     }
   }
-  updateDelSize();
   document.querySelector('[name=deletion_start]').addEventListener('input', updateDelSize);
   document.querySelector('[name=deletion_end]').addEventListener('input', updateDelSize);
 
-  // Toggle avanzado
+  // Advanced toggle
   document.getElementById('toggle-advanced').addEventListener('click', function() {
     const adv = document.getElementById('advanced');
     adv.classList.toggle('open');
-    this.textContent = adv.classList.contains('open')
-      ? '▾ Ocultar parámetros avanzados'
-      : '▸ Mostrar parámetros avanzados';
+    this.innerHTML = adv.classList.contains('open')
+      ? I18N[LANG].advanced_hide
+      : I18N[LANG].advanced_show;
   });
 
   // Submit
@@ -232,23 +391,25 @@
     e.preventDefault();
     const btn = document.getElementById('submit-btn');
     btn.disabled = true;
-    btn.textContent = 'Subiendo archivos...';
+    btn.textContent = I18N[LANG].submitting;
 
     const fd = new FormData(this);
     try {
       const r = await fetch('/api/run', { method: 'POST', body: fd });
       if (!r.ok) {
         const err = await r.json();
-        throw new Error(err.detail || 'Error desconocido');
+        throw new Error(err.detail || I18N[LANG].unknown_error);
       }
       const j = await r.json();
       window.location = '/job/' + j.job_id;
     } catch (err) {
-      alert('Error: ' + err.message);
+      alert(I18N[LANG].error_alert + err.message);
       btn.disabled = false;
-      btn.textContent = 'Analizar';
+      btn.textContent = I18N[LANG].submit;
     }
   });
+
+  applyLang();
 </script>
 </body>
 </html>

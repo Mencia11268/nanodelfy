@@ -1,9 +1,9 @@
 cff-version: 1.2.0
-message: "Si usas nanodelfy en tu investigación, cita este repositorio."
+message: "If you use nanodelfy in your research, please cite this repository."
 type: software
 title: nanodelfy
-version: 1.1.3
-date-released: "2026-11-25"
+version: 1.3.0
+date-released: "2026-11-30"
 license: MIT
 authors:
   - family-names: Mencia
@@ -29,11 +29,11 @@ repository-code: "https://github.com/Mencia11268/nanodelfy"
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24534251
-    description: "DOI de la versión 1.1.3 (Zenodo)"
+    description: "DOI of version 1.1.3 (Zenodo)"
   - type: doi
     value: 10.5281/zenodo.24498243
-    description: "DOI de concepto (todas las versiones)"
+    description: "Concept DOI (all versions)"
 abstract: >-
-  nanodelfy clasifica lecturas largas (Nanopore/PacBio) de amplicones CRISPR con
-  deleciones grandes entre dos puntos de corte, con soporte para Cas9 y Cas12a,
-  amplicones de cualquier tamaño y deleciones desde ~120 pb hasta varios kb.
+  nanodelfy classifies long reads (Nanopore/PacBio) of CRISPR amplicons with
+  large deletions between two cut points, with support for Cas9 and Cas12a,
+  amplicons of any size and deletions from ~120 bp up to several kb.

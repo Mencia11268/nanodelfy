@@ -64,23 +64,23 @@ def test_fondos_allelicos_y_fase(tmp_path):
     fa, fq, guide = _build(tmp_path)
     stats = run_microindel_analysis(
         fq, fa, parse_guides(f"guia: {guide}"),
-        out_prefix=tmp_path / "salida",
+        out_prefix=tmp_path / "output",
         window=20, max_indel=50, min_mapq=20, nuclease="cas9",
         snp_min_alt_freq=0.20, snp_min_depth=10,
     )
 
-    fondos = stats["fondos_alélicos"]
+    fondos = stats["allelic_backgrounds"]
     assert fondos is not None, "debe detectar SNPs heterocigotos"
     # los dos SNP simulados (y solo ellos) son candidatos
     assert len(fondos["snps"]) == 2
     # dos fondos: alelo A (~50 lecturas) y WT (~50 lecturas)
-    clusters = {c["fondo"]: c for c in fondos["clusters"]}
+    clusters = {c["background"]: c for c in fondos["clusters"]}
     assert len(clusters) >= 2
     fondo_a = max(
-        (c for c in fondos["clusters"] if c["fondo"] != "fondo_ruido"
-         and c.get("n_snps_fondo")),
-        key=lambda c: c["n_lecturas"])
-    assert fondo_a["n_snps_fondo"] == 2
+        (c for c in fondos["clusters"] if c["background"] != "background_noise"
+         and c.get("background_snps")),
+        key=lambda c: c["n_reads"])
+    assert fondo_a["background_snps"] == 2
 
     # fase: los microindels del sitio se reparten entre fondos
     # según la simulación: 20 en fondo A y 10 en fondo B
@@ -88,14 +88,14 @@ def test_fondos_allelicos_y_fase(tmp_path):
     df_path = Path(stats["files"]["per_read"])
     import pandas as pd
     df = pd.read_csv(df_path, sep="\t")
-    micro = df[df["categoria"] == "MICROINDEL"]
-    por_fondo = micro.groupby("fondo_alélico").size().to_dict()
-    assert por_fondo.get("fondo_01", 0) + por_fondo.get("fondo_02", 0) == 30
+    micro = df[df["category"] == "MICROINDEL"]
+    por_fondo = micro.groupby("allelic_background").size().to_dict()
+    assert por_fondo.get("background_01", 0) + por_fondo.get("background_02", 0) == 30
     # los microindels solo pueden estar en 2 fondos (A y B), ninguno en ruido
-    assert set(por_fondo) <= {"fondo_01", "fondo_02"}
+    assert set(por_fondo) <= {"background_01", "background_02"}
 
     # TSV de fondos escrito
-    assert Path(stats["files"]["fondos"]).exists()
+    assert Path(stats["files"]["backgrounds"]).exists()
 
 
 def test_sin_snps_devuelve_none_y_columna_sin_SNPs(tmp_path):
@@ -104,10 +104,10 @@ def test_sin_snps_devuelve_none_y_columna_sin_SNPs(tmp_path):
     import pandas as pd
     stats = run_microindel_analysis(
         fq, fa, parse_guides(f"guia: {guide}"),
-        out_prefix=tmp_path / "salida2",
+        out_prefix=tmp_path / "output2",
         window=20, max_indel=50,
         snp_min_alt_freq=0.90,   # umbral inalcanzable: sin SNPs candidatos
     )
-    assert stats["fondos_alélicos"] is None
+    assert stats["allelic_backgrounds"] is None
     df = pd.read_csv(stats["files"]["per_read"], sep="\t")
-    assert (df["fondo_alélico"] == "sin_SNPs").all()
+    assert (df["allelic_background"] == "no_SNPs").all()

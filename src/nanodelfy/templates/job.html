@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>nanodelfy · {{ job.sample_name }}</title>
+  <title>nanodelfy · job</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
   <link rel="icon" type="image/png" sizes="128x128" href="/static/favicon-128.png">
   <link rel="stylesheet" href="/static/style.css">
@@ -12,230 +12,387 @@
 <div class="container">
   <header>
     <img src="/static/logo.png" alt="nanodelfy" class="logo logo-job">
-    <h1>{{ job.sample_name }}
-      <span id="status-pill" class="status-pill status-running">en marcha</span>
+    <button type="button" id="lang-toggle" title="Switch language / cambiar idioma">ES</button>
+    <h1><span id="job-title-sample"></span>
+      <span id="status-pill" class="status-pill status-running">running</span>
     </h1>
-    <div class="subtitle">
-      Trabajo {{ job_id }} · iniciado {{ job.created_at }} ·
-      <a href="/">← nuevo análisis</a>
-    </div>
+    <div class="subtitle" id="job-subtitle"></div>
   </header>
 
   <div class="card">
-    <h2>Progreso</h2>
+    <h2 data-i18n="progress_title">Progress</h2>
     <div class="progress-wrap"><div class="progress-bar" id="progress"></div></div>
-    <div class="stage-label" id="stage">Iniciando…</div>
+    <div class="stage-label" id="stage">Starting…</div>
     <pre class="log" id="log"></pre>
   </div>
 
   <div id="error-section" style="display:none">
     <div class="card">
-      <h2>Error</h2>
+      <h2 data-i18n="error_title">Error</h2>
       <div class="error-box" id="error-msg"></div>
     </div>
   </div>
 
   <div id="results-section" style="display:none">
 
-    <div class="card" id="muestras-section" style="display:none">
-      <h2>Muestras del análisis</h2>
-      <div id="muestras-tabs"></div>
-      <div class="hint" style="margin-top:8px;">Se han analizado varios
-        FASTQ con las mismas condiciones. Cambia de muestra para ver sus
-        resultados y descargas.</div>
+    <div class="card" id="samples-section" style="display:none">
+      <h2 data-i18n="samples_title">Samples in this analysis</h2>
+      <div id="samples-tabs"></div>
+      <div class="hint" style="margin-top:8px;" data-i18n="samples_hint">Several FASTQ files were
+        analyzed under the same conditions. Switch samples to see their
+        results and downloads.</div>
     </div>
 
-    <div class="card" id="comparativa-section" style="display:none">
-      <h2>Comparativa de muestras</h2>
-      <div id="comparativa-wrap"></div>
-      <div class="info-box" style="margin-top: 16px;">
-        Lecturas (y frecuencia sobre el total de lecturas clasificadas)
-        de cada clase en cada muestra, con las mismas condiciones de
-        análisis.
+    <div class="card" id="comparison-section" style="display:none">
+      <h2 data-i18n="comparison_title">Sample comparison</h2>
+      <div id="comparison-wrap"></div>
+      <div class="info-box" style="margin-top: 16px;" data-i18n="comparison_info">
+        Reads (and frequency over the total classified reads) of each
+        class in each sample, under the same analysis conditions.
       </div>
     </div>
 
     <div class="card">
-      <h2>Resumen de clasificación</h2>
+      <h2 data-i18n="summary_title">Read classification summary</h2>
       <table class="results" id="summary-table">
         <thead>
-          <tr><th>Clase</th><th>Descripción</th>
-              <th class="num">Lecturas</th><th class="num">Frecuencia (%)</th></tr>
+          <tr><th data-i18n="th_class">Class</th><th data-i18n="th_description">Description</th>
+              <th class="num" data-i18n="th_reads">Reads</th><th class="num" data-i18n="th_freq">Frequency (%)</th></tr>
         </thead>
         <tbody></tbody>
       </table>
-      <div class="info-box" style="margin-top: 16px;">
-        <b>DEL_ANY</b> = suma de todas las deleciones (exactas + imprecisas).
-        <b>EDITED_ANY</b> = deleciones grandes e inversiones detectadas
-        (DEL_ANY + INV). No incluye microindels; la eficiencia de edición
-        con microindels se reporta aparte en la sección de microindels por
-        sitio de corte.
+      <div class="info-box" style="margin-top: 16px;" data-i18n="summary_info">
+        <b>DEL_ANY</b> = sum of all deletions (exact + imprecise).
+        <b>EDITED_ANY</b> = large deletions and inversions detected
+        (DEL_ANY + INV). It does not include microindels; the editing
+        efficiency including microindels is reported separately in the
+        microindels-per-cut-site section.
       </div>
     </div>
 
     <div class="card">
-      <h2>Gráfico: distribución de clases</h2>
+      <h2 data-i18n="chart_title">Chart: class distribution</h2>
       <div id="chart-classes"></div>
     </div>
 
     <div class="card" id="deljunc-section" style="display:none">
-      <h2>Deleciones recurrentes: secuencia de la unión</h2>
+      <h2 data-i18n="deljunc_title">Recurrent deletions: junction sequence</h2>
       <div id="deljunc-wrap"></div>
-      <div class="info-box" style="margin-top: 16px;">
-        Para cada unión deleción recurrente (agrupando lecturas con los mismos
-        breakpoints y el mismo patrón de unión, de más a menos frecuente) se
-        muestra la secuencia observada alrededor de los puntos de corte: 30 nt
-        hacia 5' y 30 nt hacia 3' con la barra de la deleción en medio. En
-        <span class="aln-d">rojo tachado</span>, bases de los flancos que la
-        lectura además tiene deleciones; en <span class="aln-i">azul</span>,
-        bases insertadas en la unión (NHEJ) o en los flancos. Los eventos de
-        flanco menores de 3 nt se filtran como ruido de secuenciación. En las
-        inserciones templadas (copias de la región deleción) se recortan las
-        bases de los bordes que el ruido de homopolímero añade como
-        compensación (p. ej. un AAA leído como AA), de modo que la misma
-        variante no se parte en varios grupos. Las uniones cuya deleción no
-        se observa completa en el alineamiento (lecturas parciales) no se
-        muestran en este gráfico.
+      <div class="info-box" style="margin-top: 16px;" data-i18n="deljunc_info">
+        For each recurrent deletion junction (grouping reads with the same
+        breakpoints and the same junction pattern, from most to least
+        frequent) the observed sequence around the cut points is shown:
+        30 nt towards 5' and 30 nt towards 3' with the deletion bar in
+        between. In <span class="aln-d">crossed-out red</span>, flank
+        bases that the read additionally has deleted; in
+        <span class="aln-i">blue</span>, bases inserted at the junction
+        (NHEJ) or in the flanks. Flank events shorter than 3 nt are
+        filtered as sequencing noise. In templated insertions (copies of
+        the deleted region), edge bases that homopolymer noise adds as
+        compensation are trimmed (e.g. an AAA read as AA), so that the
+        same variant is not split into several groups. Junctions whose
+        deletion is not fully observed in the alignment (partial reads)
+        are not shown in this chart.
       </div>
     </div>
 
     <div class="card" id="micro-section" style="display:none">
-      <h2>Microindels en cortes de guía</h2>
+      <h2 data-i18n="micro_title">Microindels at guide cuts</h2>
       <div id="micro-missing" class="error-box" style="display:none; margin-bottom: 14px;"></div>
       <div id="chart-micro"></div>
       <table class="results" id="micro-table">
         <thead>
-          <tr><th>Sitio</th><th>Corte (1-based)</th><th class="num">Evaluables</th>
-              <th class="num">Con microindel</th><th class="num">% microindel</th>
-              <th class="num">Sitio en deleción grande</th></tr>
+          <tr><th data-i18n="th_site">Site</th><th data-i18n="th_cut">Cut (1-based)</th><th class="num" data-i18n="th_evaluable">Evaluable</th>
+              <th class="num" data-i18n="th_with_mi">With microindel</th><th class="num" data-i18n="th_pct_mi">% microindel</th>
+              <th class="num" data-i18n="th_site_large">Site in large deletion</th></tr>
         </thead>
         <tbody></tbody>
       </table>
-      <div class="info-box" style="margin-top: 16px;">
-        <b>Evaluables</b> = lecturas que atraviesan la ventana del corte sin estar afectadas
-        por una deleción estructural. Los indels de 1 nt incluyen ruido Nanopore: consulta la
-        tabla de alelos y la calidad media de los eventos antes de atribuirlos a NHEJ.
+      <div class="info-box" style="margin-top: 16px;" data-i18n="micro_info">
+        <b>Evaluable</b> = reads that span the cut window without being affected
+        by a structural deletion. 1-nt indels include Nanopore noise: check the
+        allele table and the mean quality of the events before attributing
+        them to NHEJ.
       </div>
     </div>
 
     <div class="card" id="indelseq-section" style="display:none">
-      <h2>Indels recurrentes por guía: secuencia</h2>
+      <h2 data-i18n="indelseq_title">Recurrent indels per guide: sequence</h2>
       <div id="indelseq-wrap"></div>
-      <div class="info-box" style="margin-top: 16px;">
-        Alineamiento de los alelos recurrentes (≥3 lecturas, hasta 8 por guía)
-        contra la referencia alrededor del corte (±30 nt). En <span class="aln-d">rojo</span>,
-        bases de la referencia ausentes en la lectura; en <span class="aln-i">azul</span>,
-        bases insertadas; el corte está resaltado en la fila de referencia.
-        La secuencia se reconstruye desde la referencia, no se lee
-        directamente de la lectura.
+      <div class="info-box" style="margin-top: 16px;" data-i18n="indelseq_info">
+        Alignment of the recurrent alleles (&ge;3 reads, up to 8 per guide)
+        against the reference around the cut (±30 nt). In <span class="aln-d">red</span>,
+        reference bases absent from the read; in <span class="aln-i">blue</span>,
+        inserted bases; the cut is highlighted in the reference row.
+        The sequence is reconstructed from the reference, it is not read
+        directly from the read.
       </div>
     </div>
 
-    <div class="card" id="fondos-section" style="display:none">
-      <h2>Fondos alélicos detectados (SNPs)</h2>
-      <div id="fondos-table-wrap"></div>
-      <div class="info-box" style="margin-top: 16px;">
-        Los fondos alélicos se infieren de los SNPs compartidos por grupos de
-        lecturas (frecuencia mínima <span id="fondo-freq"></span>, profundidad
-        mínima <span id="fondo-depth"></span>): permiten atribuir cada
-        microindel al alelo de origen cuando el paciente es heterocigoto en el
-        amplicón. «fondo_ruido» agrupa lecturas sin fondo claro.
+    <div class="card" id="backgrounds-section" style="display:none">
+      <h2 data-i18n="backgrounds_title">Allelic backgrounds detected (SNPs)</h2>
+      <div id="backgrounds-table-wrap"></div>
+      <div class="info-box" style="margin-top: 16px;" data-i18n="backgrounds_info">
+        Allelic backgrounds are inferred from SNPs shared by groups of
+        reads (minimum frequency <span id="background-freq"></span>, minimum
+        depth <span id="background-depth"></span>): they allow attributing
+        each microindel to its allele of origin when the patient is
+        heterozygous in the amplicon. "background_noise" groups reads
+        without a clear background.
       </div>
     </div>
 
     <div class="card" id="hap-section" style="display:none">
-      <h2>Haplotipos: combinaciones por lectura</h2>
+      <h2 data-i18n="hap_title">Haplotypes: per-read combinations</h2>
       <div id="hap-table-wrap"></div>
-      <div class="info-box" style="margin-top: 16px;">
-        Cada fila es una combinación de las llamadas de todos los sitios de corte
-        observada en las mismas moléculas (<b>en cis</b>). Si dos guías presentan
-        microindels en lecturas distintas (filas separadas), son <b>haplotipos
-        diferentes</b> (en trans). Solo cuentan las lecturas evaluables en todos
-        los sitios.
+      <div class="info-box" style="margin-top: 16px;" data-i18n="hap_info">
+        Each row is a combination of the calls at all cut sites observed
+        in the same molecules (<b>in cis</b>). If two guides show
+        microindels in different reads (separate rows), they are
+        <b>different haplotypes</b> (in trans). Only reads evaluable at all
+        sites are counted.
       </div>
     </div>
 
     <div class="card">
-      <h2>Descargas</h2>
-      <div class="info-box" style="margin-bottom: 14px;">
-        <b>Descarga los resultados ahora.</b> En el alojamiento gratuito la app se
-        apaga tras unos minutos de inactividad y los archivos de este análisis se
-        eliminan. El botón «Descargar todo» empaqueta todos los resultados en un
-        único ZIP.
+      <h2 data-i18n="downloads_title">Downloads</h2>
+      <div class="info-box" style="margin-bottom: 14px;" data-i18n="dl_now_info">
+        <b>Download the results now.</b> On free hosting the app shuts
+        down after a few minutes of inactivity and this analysis's files
+        are deleted. The "Download all" button packs every result into a
+        single ZIP.
       </div>
       <div class="download-grid">
         <a href="" id="dl-all" style="border: 2px solid #2563eb;">
-          <div class="title">⬇️ Descargar todo (.zip)</div>
-          <div class="desc">Todos los resultados en un único archivo</div>
+          <div class="title" data-i18n="dl_all_t">⬇️ Download all (.zip)</div>
+          <div class="desc" data-i18n="dl_all_d">All results in a single file</div>
         </a>
         <a href="" id="dl-igv">
-          <div class="title">📦 BAMs para IGV (.zip)</div>
-          <div class="desc">Incluye BAMs + .bai + FASTA + .fai</div>
+          <div class="title" data-i18n="dl_igv_t">📦 BAMs for IGV (.zip)</div>
+          <div class="desc" data-i18n="dl_igv_d">Includes BAMs + .bai + FASTA + .fai</div>
         </a>
         <a href="" id="dl-xlsx">
-          <div class="title">📊 Resultados (Excel)</div>
-          <div class="desc">Resumen + clasificación por lectura</div>
+          <div class="title" data-i18n="dl_xlsx_t">📊 Results (Excel)</div>
+          <div class="desc" data-i18n="dl_xlsx_d">Summary + per-read classification</div>
         </a>
         <a href="" id="dl-summary">
-          <div class="title">📄 Resumen (TSV)</div>
-          <div class="desc">Frecuencias por clase</div>
+          <div class="title" data-i18n="dl_summary_t">📄 Summary (TSV)</div>
+          <div class="desc" data-i18n="dl_summary_d">Frequencies per class</div>
         </a>
         <a href="" id="dl-perread">
-          <div class="title">📄 Clasificación por lectura (TSV)</div>
-          <div class="desc">Una fila por lectura con regla aplicada</div>
+          <div class="title" data-i18n="dl_perread_t">📄 Per-read classification (TSV)</div>
+          <div class="desc" data-i18n="dl_perread_d">One row per read with the rule applied</div>
         </a>
         <a href="" id="dl-micro-summary">
-          <div class="title">📄 Microindels: resumen (TSV)</div>
-          <div class="desc">Por sitio de corte de guía</div>
+          <div class="title" data-i18n="dl_msum_t">📄 Microindels: summary (TSV)</div>
+          <div class="desc" data-i18n="dl_msum_d">Per guide cut site</div>
         </a>
         <a href="" id="dl-micro-read">
-          <div class="title">📄 Microindels: por lectura (TSV)</div>
-          <div class="desc">Eventos con posición y calidad</div>
+          <div class="title" data-i18n="dl_mread_t">📄 Microindels: per read (TSV)</div>
+          <div class="desc" data-i18n="dl_mread_d">Events with position and quality</div>
         </a>
         <a href="" id="dl-micro-alleles">
-          <div class="title">📄 Microindels: alelos (TSV)</div>
-          <div class="desc">Contexto de unión para verificación</div>
+          <div class="title" data-i18n="dl_mall_t">📄 Microindels: alleles (TSV)</div>
+          <div class="desc" data-i18n="dl_mall_d">Junction context for verification</div>
         </a>
         <a href="" id="dl-hap">
-          <div class="title">📄 Microindels: haplotipos (TSV)</div>
-          <div class="desc">Combinaciones por lectura (cis/trans)</div>
+          <div class="title" data-i18n="dl_hap_t">📄 Microindels: haplotypes (TSV)</div>
+          <div class="desc" data-i18n="dl_hap_d">Per-read combinations (cis/trans)</div>
         </a>
-        <a href="" id="dl-fondos">
-          <div class="title">📄 Fondos alélicos (TSV)</div>
-          <div class="desc">SNPs y lecturas por fondo</div>
+        <a href="" id="dl-backgrounds">
+          <div class="title" data-i18n="dl_bg_t">📄 Allelic backgrounds (TSV)</div>
+          <div class="desc" data-i18n="dl_bg_d">SNPs and reads per background</div>
         </a>
       </div>
-      <div class="info-box" style="margin-top: 16px;">
-        Si un botón no descarga nada, copia este enlace y ábrelo en una pestaña
-        nueva (o usa clic derecho → «Guardar destino como»):<br>
+      <div class="info-box" style="margin-top: 16px;" data-i18n="dl_direct_info">
+        If a button does not download anything, copy this link and open it
+        in a new tab (or right-click → "Save link as"):<br>
         <code id="dl-direct-url" style="word-break: break-all;"></code>
       </div>
     </div>
 
     <div class="card">
-      <h2>Cómo abrir los BAMs en IGV</h2>
-      <ol style="margin: 8px 0 0; padding-left: 20px; font-size: 14px;">
-        <li>Descomprime el zip de BAMs.</li>
-        <li>En IGV: <b>Genomes → Load Genome from File</b> → <code>amplicon_WT.fa</code></li>
-        <li><b>File → Load from File</b> → <code>{{ job.sample_name }}.WT.bam</code></li>
-        <li>Para validar la deleción exacta: carga <code>amplicon_EDIT.fa</code> como genoma
-            y abre <code>{{ job.sample_name }}.EDIT.bam</code> encima.</li>
-      </ol>
+      <h2 data-i18n="igv_title">How to open the BAMs in IGV</h2>
+      <ol id="igv-steps" style="margin: 8px 0 0; padding-left: 20px; font-size: 14px;"></ol>
     </div>
 
   </div>
 </div>
 
-<footer>nanodelfy · ejecución 100% local · v1.1.3</footer>
+<footer data-i18n="footer">nanodelfy · 100% local execution · v1.3.0</footer>
 
 <script>
   const jobId = "{{ job_id }}";
-  // Las descripciones vienen ya del backend (campo 'description')
+  const jobSample = "{{ job.sample_name }}";
+  const jobCreated = "{{ job.created_at }}";
+  // Descriptions come from the backend ('description' field)
   const AGGREGATE = new Set(['DEL_ANY', 'EDITED_ANY', 'TOTAL']);
 
-  // ---------- Gráficos de barras SVG (sin dependencias externas) ----------
-  // Los valores del backend pueden llegar como número, texto ("0.00") o
-  // vacío (p. ej. CALIB_EXP_FP): coercionamos siempre a número.
+  // ---------- i18n ----------
+  const I18N = {
+    en: {
+      job_title: "nanodelfy · {s}",
+      subtitle: 'Job {id} · started {t} · <a href="/">← new analysis</a>',
+      progress_title: "Progress", starting: "Starting…",
+      error_title: "Error",
+      samples_title: "Samples in this analysis",
+      samples_hint: "Several FASTQ files were analyzed under the same conditions. Switch samples to see their results and downloads.",
+      comparison_title: "Sample comparison",
+      comparison_info: "Reads (and frequency over the total classified reads) of each class in each sample, under the same analysis conditions.",
+      summary_title: "Read classification summary",
+      th_class: "Class", th_description: "Description", th_reads: "Reads", th_freq: "Frequency (%)",
+      summary_info: "<b>DEL_ANY</b> = sum of all deletions (exact + imprecise). <b>EDITED_ANY</b> = large deletions and inversions detected (DEL_ANY + INV). It does not include microindels; the editing efficiency including microindels is reported separately in the microindels-per-cut-site section.",
+      chart_title: "Chart: class distribution",
+      deljunc_title: "Recurrent deletions: junction sequence",
+      deljunc_info: "For each recurrent deletion junction (grouping reads with the same breakpoints and the same junction pattern, from most to least frequent) the observed sequence around the cut points is shown: 30 nt towards 5' and 30 nt towards 3' with the deletion bar in between. In <span class=\"aln-d\">crossed-out red</span>, flank bases that the read additionally has deleted; in <span class=\"aln-i\">blue</span>, bases inserted at the junction (NHEJ) or in the flanks. Flank events shorter than 3 nt are filtered as sequencing noise. In templated insertions (copies of the deleted region), edge bases that homopolymer noise adds as compensation are trimmed (e.g. an AAA read as AA), so that the same variant is not split into several groups. Junctions whose deletion is not fully observed in the alignment (partial reads) are not shown in this chart.",
+      micro_title: "Microindels at guide cuts",
+      th_site: "Site", th_cut: "Cut (1-based)", th_evaluable: "Evaluable",
+      th_with_mi: "With microindel", th_pct_mi: "% microindel",
+      th_site_large: "Site in large deletion",
+      micro_info: "<b>Evaluable</b> = reads that span the cut window without being affected by a structural deletion. 1-nt indels include Nanopore noise: check the allele table and the mean quality of the events before attributing them to NHEJ.",
+      indelseq_title: "Recurrent indels per guide: sequence",
+      indelseq_info: "Alignment of the recurrent alleles (≥3 reads, up to 8 per guide) against the reference around the cut (±30 nt). In <span class=\"aln-d\">red</span>, reference bases absent from the read; in <span class=\"aln-i\">blue</span>, inserted bases; the cut is highlighted in the reference row. The sequence is reconstructed from the reference, it is not read directly from the read.",
+      indelseq_empty: "No recurrent alleles with at least 3 reads were found at any guide cut in this sample, so there are no sequences to display. Check the per-site table: if there are evaluable reads but no microindels, the guides cut efficiently with no detectable editing (or events stay below the noise-calibration threshold).",
+      backgrounds_title: "Allelic backgrounds detected (SNPs)",
+      backgrounds_info: "Allelic backgrounds are inferred from SNPs shared by groups of reads (minimum frequency <span id=\"background-freq\"></span>, minimum depth <span id=\"background-depth\"></span>): they allow attributing each microindel to its allele of origin when the patient is heterozygous in the amplicon. \"background_noise\" groups reads without a clear background.",
+      hap_title: "Haplotypes: per-read combinations",
+      hap_info: "Each row is a combination of the calls at all cut sites observed in the same molecules (<b>in cis</b>). If two guides show microindels in different reads (separate rows), they are <b>different haplotypes</b> (in trans). Only reads evaluable at all sites are counted.",
+      downloads_title: "Downloads",
+      dl_now_info: "<b>Download the results now.</b> On free hosting the app shuts down after a few minutes of inactivity and this analysis's files are deleted. The \"Download all\" button packs every result into a single ZIP.",
+      dl_all_t: "⬇️ Download all (.zip)", dl_all_d: "All results in a single file",
+      dl_igv_t: "📦 BAMs for IGV (.zip)", dl_igv_d: "Includes BAMs + .bai + FASTA + .fai",
+      dl_xlsx_t: "📊 Results (Excel)", dl_xlsx_d: "Summary + per-read classification",
+      dl_summary_t: "📄 Summary (TSV)", dl_summary_d: "Frequencies per class",
+      dl_perread_t: "📄 Per-read classification (TSV)", dl_perread_d: "One row per read with the rule applied",
+      dl_msum_t: "📄 Microindels: summary (TSV)", dl_msum_d: "Per guide cut site",
+      dl_mread_t: "📄 Microindels: per read (TSV)", dl_mread_d: "Events with position and quality",
+      dl_mall_t: "📄 Microindels: alleles (TSV)", dl_mall_d: "Junction context for verification",
+      dl_hap_t: "📄 Microindels: haplotypes (TSV)", dl_hap_d: "Per-read combinations (cis/trans)",
+      dl_bg_t: "📄 Allelic backgrounds (TSV)", dl_bg_d: "SNPs and reads per background",
+      dl_direct_info: "If a button does not download anything, copy this link and open it in a new tab (or right-click → \"Save link as\"):<br><code id=\"dl-direct-url\" style=\"word-break: break-all;\"></code>",
+      igv_title: "How to open the BAMs in IGV",
+      igv_steps: [
+        "Unzip the BAMs zip.",
+        "In IGV: <b>Genomes → Load Genome from File</b> → <code>amplicon_WT.fa</code>",
+        "<b>File → Load from File</b> → <code>{sample}.WT.bam</code>",
+        "To validate the exact deletion: load <code>amplicon_EDIT.fa</code> as genome and open <code>{sample}.EDIT.bam</code> on top."
+      ],
+      footer: "nanodelfy · 100% local execution · v1.3.0",
+      pill_running: "running", pill_done: "done", pill_error: "error",
+      sample_fallback: "sample", na: "n/a",
+      micro_missing: "<b>Warning:</b> these guides are NOT located in the WT amplicon (not shown in the table): <b>{g}</b>. Check that the sequence matches the wild-type allele (not the edited one) and that it does not span the deletion junction.",
+      theoretical: "Theoretical deletion from the guides ({n}): <b>{size} nt</b> between {g5} (cut {c5}) and {g3} (cut {c3}).",
+      reads: "reads", deletion_of: "deletion of {n} nt", vs_theoretical: " (Δ{d} nt vs theoretical)",
+      junction_at: "junction {a}|{b}", insertion_of: "insertion of {n} nt",
+      junction_label: "Junction 5'→3'", del_bar: "− {n} nt",
+      reference: "Reference", reads_short: "reads",
+      th_haplotype: "Haplotype", th_bg_col: "Allelic background", th_phasable: "% phasable",
+      phasable_note: "Phasable reads (evaluable at all sites): {n}",
+      th_background: "Background", th_pct: "%", th_bg_snps: "Background SNPs",
+      th_snps_pos: "SNPs (position, ref>alt)",
+      error_default: "Error"
+    },
+    es: {
+      job_title: "nanodelfy · {s}",
+      subtitle: 'Trabajo {id} · iniciado {t} · <a href="/">← nuevo análisis</a>',
+      progress_title: "Progreso", starting: "Iniciando…",
+      error_title: "Error",
+      samples_title: "Muestras del análisis",
+      samples_hint: "Se han analizado varios FASTQ con las mismas condiciones. Cambia de muestra para ver sus resultados y descargas.",
+      comparison_title: "Comparativa de muestras",
+      comparison_info: "Lecturas (y frecuencia sobre el total de lecturas clasificadas) de cada clase en cada muestra, con las mismas condiciones de análisis.",
+      summary_title: "Resumen de clasificación",
+      th_class: "Clase", th_description: "Descripción", th_reads: "Lecturas", th_freq: "Frecuencia (%)",
+      summary_info: "<b>DEL_ANY</b> = suma de todas las deleciones (exactas + imprecisas). <b>EDITED_ANY</b> = deleciones grandes e inversiones detectadas (DEL_ANY + INV). No incluye microindels; la eficiencia de edición con microindels se reporta aparte en la sección de microindels por sitio de corte.",
+      chart_title: "Gráfico: distribución de clases",
+      deljunc_title: "Deleciones recurrentes: secuencia de la unión",
+      deljunc_info: "Para cada unión deleción recurrente (agrupando lecturas con los mismos breakpoints y el mismo patrón de unión, de más a menos frecuente) se muestra la secuencia observada alrededor de los puntos de corte: 30 nt hacia 5' y 30 nt hacia 3' con la barra de la deleción en medio. En <span class=\"aln-d\">rojo tachado</span>, bases de los flancos que la lectura además tiene deleciones; en <span class=\"aln-i\">azul</span>, bases insertadas en la unión (NHEJ) o en los flancos. Los eventos de flanco menores de 3 nt se filtran como ruido de secuenciación. En las inserciones templadas (copias de la región deleción) se recortan las bases de los bordes que el ruido de homopolímero añade como compensación (p. ej. un AAA leído como AA), de modo que la misma variante no se parte en varios grupos. Las uniones cuya deleción no se observa completa en el alineamiento (lecturas parciales) no se muestran en este gráfico.",
+      micro_title: "Microindels en cortes de guía",
+      th_site: "Sitio", th_cut: "Corte (1-based)", th_evaluable: "Evaluables",
+      th_with_mi: "Con microindel", th_pct_mi: "% microindel",
+      th_site_large: "Sitio en deleción grande",
+      micro_info: "<b>Evaluables</b> = lecturas que atraviesan la ventana del corte sin estar afectadas por una deleción estructural. Los indels de 1 nt incluyen ruido Nanopore: consulta la tabla de alelos y la calidad media de los eventos antes de atribuirlos a NHEJ.",
+      indelseq_title: "Indels recurrentes por guía: secuencia",
+      indelseq_info: "Alineamiento de los alelos recurrentes (≥3 lecturas, hasta 8 por guía) contra la referencia alrededor del corte (±30 nt). En <span class=\"aln-d\">rojo</span>, bases de la referencia ausentes en la lectura; en <span class=\"aln-i\">azul</span>, bases insertadas; el corte está resaltado en la fila de referencia. La secuencia se reconstruye desde la referencia, no se lee directamente de la lectura.",
+      indelseq_empty: "No se encontraron alelos recurrentes con al menos 3 lecturas en ningún corte de guía de esta muestra, por lo que no hay secuencias que mostrar. Consulta la tabla por sitio: si hay lecturas evaluables pero sin microindels, las guías cortan sin edición detectable (o los eventos quedan por debajo del umbral de calibración del ruido).",
+      backgrounds_title: "Fondos alélicos detectados (SNPs)",
+      backgrounds_info: "Los fondos alélicos se infieren de los SNPs compartidos por grupos de lecturas (frecuencia mínima <span id=\"background-freq\"></span>, profundidad mínima <span id=\"background-depth\"></span>): permiten atribuir cada microindel al alelo de origen cuando el paciente es heterocigoto en el amplicón. «background_noise» agrupa lecturas sin fondo claro.",
+      hap_title: "Haplotipos: combinaciones por lectura",
+      hap_info: "Cada fila es una combinación de las llamadas de todos los sitios de corte observada en las mismas moléculas (<b>en cis</b>). Si dos guías presentan microindels en lecturas distintas (filas separadas), son <b>haplotipos diferentes</b> (en trans). Solo cuentan las lecturas evaluables en todos los sitios.",
+      downloads_title: "Descargas",
+      dl_now_info: "<b>Descarga los resultados ahora.</b> En el alojamiento gratuito la app se apaga tras unos minutos de inactividad y los archivos de este análisis se eliminan. El botón «Descargar todo» empaqueta todos los resultados en un único ZIP.",
+      dl_all_t: "⬇️ Descargar todo (.zip)", dl_all_d: "Todos los resultados en un único archivo",
+      dl_igv_t: "📦 BAMs para IGV (.zip)", dl_igv_d: "Incluye BAMs + .bai + FASTA + .fai",
+      dl_xlsx_t: "📊 Resultados (Excel)", dl_xlsx_d: "Resumen + clasificación por lectura",
+      dl_summary_t: "📄 Resumen (TSV)", dl_summary_d: "Frecuencias por clase",
+      dl_perread_t: "📄 Clasificación por lectura (TSV)", dl_perread_d: "Una fila por lectura con regla aplicada",
+      dl_msum_t: "📄 Microindels: resumen (TSV)", dl_msum_d: "Por sitio de corte de guía",
+      dl_mread_t: "📄 Microindels: por lectura (TSV)", dl_mread_d: "Eventos con posición y calidad",
+      dl_mall_t: "📄 Microindels: alelos (TSV)", dl_mall_d: "Contexto de unión para verificación",
+      dl_hap_t: "📄 Microindels: haplotipos (TSV)", dl_hap_d: "Combinaciones por lectura (cis/trans)",
+      dl_bg_t: "📄 Fondos alélicos (TSV)", dl_bg_d: "SNPs y lecturas por fondo",
+      dl_direct_info: "Si un botón no descarga nada, copia este enlace y ábrelo en una pestaña nueva (o usa clic derecho → «Guardar destino como»):<br><code id=\"dl-direct-url\" style=\"word-break: break-all;\"></code>",
+      igv_title: "Cómo abrir los BAMs en IGV",
+      igv_steps: [
+        "Descomprime el zip de BAMs.",
+        "En IGV: <b>Genomes → Load Genome from File</b> → <code>amplicon_WT.fa</code>",
+        "<b>File → Load from File</b> → <code>{sample}.WT.bam</code>",
+        "Para validar la deleción exacta: carga <code>amplicon_EDIT.fa</code> como genoma y abre <code>{sample}.EDIT.bam</code> encima."
+      ],
+      footer: "nanodelfy · ejecución 100% local · v1.3.0",
+      pill_running: "en marcha", pill_done: "completado", pill_error: "error",
+      sample_fallback: "muestra", na: "n/d",
+      micro_missing: "<b>Atención:</b> estas guías NO se localizan en el amplicón WT (no se muestran en la tabla): <b>{g}</b>. Comprueba que la secuencia corresponde al alelo salvaje (no al editado) y que no atraviesa la unión de la deleción.",
+      theoretical: "Deleción teórica según las guías ({n}): <b>{size} nt</b> entre {g5} (corte {c5}) y {g3} (corte {c3}).",
+      reads: "lecturas", deletion_of: "deleción de {n} nt", vs_theoretical: " (Δ{d} nt vs teórica)",
+      junction_at: "unión {a}|{b}", insertion_of: "inserción de {n} nt",
+      junction_label: "Unión 5'→3'", del_bar: "− {n} nt",
+      reference: "Referencia", reads_short: "lect.",
+      th_haplotype: "Haplotipo", th_bg_col: "Fondo alélico", th_phasable: "% faseables",
+      phasable_note: "Lecturas faseables (evaluables en todos los sitios): {n}",
+      th_background: "Fondo", th_pct: "%", th_bg_snps: "SNPs del fondo",
+      th_snps_pos: "SNPs (posición, ref>alt)",
+      error_default: "Error"
+    }
+  };
+
+  let LANG = localStorage.getItem("nanodelfy_lang") || "en";
+  if (!I18N[LANG]) LANG = "en";
+  function t(key) { return I18N[LANG][key]; }
+  function tf(key, vars) {
+    let s = t(key);
+    for (const k in (vars || {})) s = s.split("{" + k + "}").join(String(vars[k]));
+    return s;
+  }
+
+  function applyLang() {
+    document.documentElement.lang = LANG;
+    document.title = tf("job_title", {s: jobSample});
+    document.getElementById("job-subtitle").innerHTML =
+      tf("subtitle", {id: jobId, t: jobCreated});
+    document.getElementById("job-title-sample").textContent = jobSample;
+    document.querySelectorAll("[data-i18n]").forEach(function(el) {
+      const k = el.getAttribute("data-i18n");
+      if (I18N[LANG][k] !== undefined) el.innerHTML = I18N[LANG][k];
+    });
+    const ol = document.getElementById("igv-steps");
+    ol.innerHTML = t("igv_steps").map(s =>
+      "<li>" + s.split("{sample}").join(esc(jobSample)) + "</li>").join("");
+    const pill = document.getElementById("status-pill");
+    pill.textContent = t("pill_" + (pill.dataset.state || "running"));
+    document.getElementById("lang-toggle").textContent = LANG === "en" ? "ES" : "EN";
+    if (resultsShown) renderSample(currentSample);
+  }
+
+  document.getElementById("lang-toggle").addEventListener("click", function() {
+    LANG = LANG === "en" ? "es" : "en";
+    localStorage.setItem("nanodelfy_lang", LANG);
+    applyLang();
+  });
+
+  // ---------- SVG bar charts (no external dependencies) ----------
+  // Backend values can arrive as number, text ("0.00") or empty
+  // (e.g. CALIB_EXP_FP): always coerce to number.
   function toNum(v) {
     const n = typeof v === 'number' ? v : parseFloat(v);
     return Number.isFinite(n) ? n : null;
@@ -250,21 +407,21 @@
   }
 
   function barChart(containerId, rows, color) {
-    // rows: [{label, value, pct}] — pct en [0, 100]
+    // rows: [{label, value, pct}] — pct in [0, 100]
     const el = document.getElementById(containerId);
     if (!rows || !rows.length) { el.innerHTML = ''; return; }
     const maxPct = Math.max(...rows.map(r => r.pct), 1);
     const W = 760, rowH = 28, padL = 230, padR = 140, top = 6;
     const H = rows.length * rowH + top + 4;
-    const scale = (W - padL - padR) / 100;  // barras a escala 0-100 %
+    const scale = (W - padL - padR) / 100;  // bars scaled 0-100 %
     let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg" role="img">`;
     rows.forEach((r, i) => {
       const y = top + i * rowH;
       const barW = Math.max(2, r.pct * scale);
       svg += `<text x="${padL - 10}" y="${y + 14}" text-anchor="end" font-size="12" fill="#374151">${r.label}</text>`;
       svg += `<rect x="${padL}" y="${y}" width="${barW}" height="19" rx="3" fill="${r.color || color}"></rect>`;
-      const pctTxt = toNum(r.pct) === null ? 'n/d' : r.pct.toFixed(2) + '%';
-      const valTxt = toNum(r.value) === null ? 'n/d' : '(' + r.value + ')';
+      const pctTxt = toNum(r.pct) === null ? t('na') : r.pct.toFixed(2) + '%';
+      const valTxt = toNum(r.value) === null ? t('na') : '(' + r.value + ')';
       svg += `<text x="${padL + barW + 6}" y="${y + 14}" font-size="12" fill="#111827">${pctTxt} ${valTxt}</text>`;
     });
     svg += '</svg>';
@@ -290,25 +447,21 @@
 
   function renderMicroChart(micro) {
     const rows = (micro.summary || []).map(r => ({
-      label: r.sitio,
-      value: r.con_microindel,
-      pct: parseFloat(r.pct_microindel_sobre_evaluables) || 0,
+      label: r.site,
+      value: r.with_microindel,
+      pct: parseFloat(r.pct_microindel_of_evaluable) || 0,
       color: '#f59e0b',
     }));
     barChart('chart-micro', rows, '#f59e0b');
-    const missing = micro.guias_no_localizadas;
+    const missing = micro.guides_not_found;
     const box = document.getElementById('micro-missing');
     if (missing && missing.length) {
       box.style.display = '';
-      box.innerHTML = '<b>Atención:</b> estas guías NO se localizan en el ' +
-        'amplicón WT (no se muestran en la tabla): <b>' +
-        missing.join('</b>, <b>') + '</b>. Comprueba que la secuencia ' +
-        'corresponde al alelo salvaje (no al editado) y que no atraviesa la ' +
-        'unión de la deleción.';
+      box.innerHTML = tf('micro_missing', {g: missing.join('</b>, <b>')});
     }
   }
 
-  // ---------- Deleciones recurrentes: secuencia de la unión ----------
+  // ---------- Recurrent deletions: junction sequence ----------
   function segsHtml(segs) {
     return (segs || []).map(s => {
       const t = esc(s.seq || '');
@@ -320,64 +473,69 @@
   function renderDelJunctions(view) {
     const sec = document.getElementById('deljunc-section');
     const wrap = document.getElementById('deljunc-wrap');
-    if (!view || !view.deleciones || !view.deleciones.length) {
+    if (!view || !view.deletions || !view.deletions.length) {
       sec.style.display = 'none';
       return;
     }
     let html = '';
-    if (view.teorica) {
-      const t = view.teorica;
+    if (view.theoretical) {
+      const th = view.theoretical;
       html += `<div class="info-box" style="margin-bottom: 14px;">` +
-        `Deleción teórica según las guías (${esc(t.nuclease)}): ` +
-        `<b>${t.size} nt</b> entre ${esc(t.guia5)} (corte ` +
-        `${esc(String(t.corte5))}) y ${esc(t.guia3)} (corte ` +
-        `${esc(String(t.corte3))}).</div>`;
+        tf('theoretical', {n: esc(th.nuclease), size: th.size,
+                           g5: esc(th.guide5), g3: esc(th.guide3),
+                           c5: esc(String(th.cut5)), c3: esc(String(th.cut3))}) +
+        `</div>`;
     }
-    view.deleciones.forEach(d => {
-      const delta = view.teorica ? d.length - view.teorica.size : null;
+    view.deletions.forEach(d => {
+      const delta = view.theoretical ? d.length - view.theoretical.size : null;
       html += `<div class="aln-block">` +
-        `<h3>${esc(d.etiqueta)} · ${d.n} lecturas (${d.pct}%) · ` +
-        `deleción de ${d.length} nt` +
-        (delta === null ? '' :
-          ` (Δ${delta > 0 ? '+' : ''}${delta} nt vs teórica)`) +
-        ` · unión ${d.start + 1}|${d.end + 1}` +
-        (d.ins_union ? ` · inserción de ${d.ins_union.length} nt` : '') +
+        `<h3>${esc(d.label)} · ${d.n} ${t('reads')} (${d.pct}%) · ` +
+        tf('deletion_of', {n: d.length}) +
+        (delta === null ? '' : tf('vs_theoretical', {d: delta > 0 ? '+' + delta : delta})) +
+        ` · ` + tf('junction_at', {a: d.start + 1, b: d.end + 1}) +
+        (d.junction_insertion ? ` · ` + tf('insertion_of', {n: d.junction_insertion.length}) : '') +
         `</h3>`;
-      // flanco 5' + inserción de unión (azul) + barra de la deleción + flanco 3'
-      html += `<div class="aln-row"><div class="aln-label">Unión 5'→3'</div>` +
-        `<div class="aln">${segsHtml(d.flanco5)}` +
-        (d.ins_union ? `<span class="aln-i">${esc(d.ins_union)}</span>` : '') +
-        `<span class="del-bar">− ${d.length} nt</span>` +
-        `${segsHtml(d.flanco3)}</div></div>`;
+      // flank 5' + junction insertion (blue) + deletion bar + flank 3'
+      html += `<div class="aln-row"><div class="aln-label">${t('junction_label')}</div>` +
+        `<div class="aln">${segsHtml(d.flank5)}` +
+        (d.junction_insertion ? `<span class="aln-i">${esc(d.junction_insertion)}</span>` : '') +
+        `<span class="del-bar">` + tf('del_bar', {n: d.length}) + `</span>` +
+        `${segsHtml(d.flank3)}</div></div>`;
       html += `</div>`;
     });
     wrap.innerHTML = html;
     sec.style.display = '';
   }
 
-  // ---- Alineamiento de los indels recurrentes de cada guía ----
+  // ---- Alignment of the recurrent indels of each guide ----
   function renderIndelSeq(micro) {
     const sec = document.getElementById('indelseq-section');
     const wrap = document.getElementById('indelseq-wrap');
     const list = micro.alleles_display || [];
-    if (!list.length) { sec.style.display = 'none'; return; }
+    if (!list.length) {
+      // No recurrent alleles (>=3 reads) in this sample: instead of
+      // silently hiding the section, an explanatory message is shown.
+      sec.style.display = '';
+      wrap.innerHTML = `<div class="info-box" style="margin: 0;">${t('indelseq_empty')}</div>`;
+      return;
+    }
     let html = '';
     list.forEach(b => {
-      html += `<div class="aln-block"><h3>${esc(b.sitio)} · corte ${esc(String(b.corte_1based))}</h3>`;
-      const cut = Math.max(0, Math.min(b.ref.length, toNum(b.corte_rel) ?? 0));
-      html += `<div class="aln-row"><div class="aln-label">Referencia</div><div class="aln">` +
+      html += `<div class="aln-block"><h3>${esc(b.site)} · ${t('th_cut').split(' (')[0]} ${esc(String(b.cut_1based))}</h3>`;
+      const cut = Math.max(0, Math.min(b.ref.length, toNum(b.cut_rel) ?? 0));
+      html += `<div class="aln-row"><div class="aln-label">${t('reference')}</div><div class="aln">` +
         esc(b.ref.slice(0, cut)) +
         `<span class="aln-cut">${esc(b.ref[cut] || '')}</span>` +
         esc(b.ref.slice(cut + 1)) + `</div></div>`;
-      b.alelos.forEach(a => {
+      b.alleles.forEach(a => {
         let seq = '';
-        (a.segmentos || []).forEach(sg => {
+        (a.segments || []).forEach(sg => {
           const t = esc(sg.seq || '');
           seq += sg.t === 'd' ? `<span class="aln-d">${t}</span>`
                : sg.t === 'i' ? `<span class="aln-i">${t}</span>` : t;
         });
-        html += `<div class="aln-row"><div class="aln-label">${esc(a.alelo)} · ` +
-          `${a.n_lecturas} lect. (${esc(String(a.pct))}%)</div>` +
+        html += `<div class="aln-row"><div class="aln-label">${esc(a.allele)} · ` +
+          `${a.n_reads} ${t('reads_short')} (${esc(String(a.pct))}%)</div>` +
           `<div class="aln">${seq || '—'}</div></div>`;
       });
       html += '</div>';
@@ -397,7 +555,7 @@
         <td><span class="cls-${cls}">${cls}</span></td>
         <td>${row.description || ''}</td>
         <td class="num">${row.reads}</td>
-        <td class="num">${fp === null ? 'n/d' : fp.toFixed(2)}</td>`;
+        <td class="num">${fp === null ? t('na') : fp.toFixed(2)}</td>`;
       if (AGGREGATE.has(cls)) {
         tr.style.fontWeight = 'bold';
         tr.style.background = (cls === 'TOTAL') ? '#f3f4f6' : '#eff6ff';
@@ -406,8 +564,10 @@
     });
   }
 
-  let muestras = [];          // [{name, result}]
-  let dlMulti = false;        // formato nuevo (varias muestras por trabajo)
+  let samples = [];          // [{name, result}]
+  let dlMulti = false;       // new format (several samples per job)
+  let resultsShown = false;
+  let currentSample = 0;
 
   function dlHref(i, kind) {
     return dlMulti
@@ -419,11 +579,11 @@
 
   function renderTabs() {
     tabButtons = [];
-    if (muestras.length < 2) return;
-    document.getElementById('muestras-section').style.display = '';
-    const wrap = document.getElementById('muestras-tabs');
+    if (samples.length < 2) return;
+    document.getElementById('samples-section').style.display = '';
+    const wrap = document.getElementById('samples-tabs');
     wrap.innerHTML = '';
-    muestras.forEach((m, i) => {
+    samples.forEach((m, i) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'tab-btn';
@@ -434,48 +594,50 @@
     });
   }
 
-  function renderComparativa() {
-    if (muestras.length < 2) return;
-    document.getElementById('comparativa-section').style.display = '';
-    const mapas = muestras.map(m => {
+  function renderComparison() {
+    if (samples.length < 2) return;
+    document.getElementById('comparison-section').style.display = '';
+    const maps = samples.map(m => {
       const mm = {};
       ((m.result.classification || {}).summary || []).forEach(r => { mm[r['class']] = r; });
       return mm;
     });
-    const clases = [];
-    mapas.forEach(mm => Object.keys(mm).forEach(c => {
-      if (!clases.includes(c)) clases.push(c);
+    const classes = [];
+    maps.forEach(mm => Object.keys(mm).forEach(c => {
+      if (!classes.includes(c)) classes.push(c);
     }));
-    let html = '<table class="results"><thead><tr><th>Clase</th>'
-      + muestras.map(m => `<th class="num">${esc(m.name)}</th>`).join('')
+    let html = '<table class="results"><thead><tr><th>' + t('th_class') + '</th>'
+      + samples.map(m => `<th class="num">${esc(m.name)}</th>`).join('')
       + '</tr></thead><tbody>';
-    clases.forEach(c => {
+    classes.forEach(c => {
       html += `<tr${AGGREGATE.has(c) ? ' style="font-weight:bold;"' : ''}>`
         + `<td><span class="cls-${c}">${c}</span></td>`;
-      mapas.forEach(mm => {
+      maps.forEach(mm => {
         const r = mm[c];
         const fp = r ? toNum(r.frequency_pct) : null;
         html += r
-          ? `<td class="num">${r.reads} (${fp === null ? 'n/d' : fp.toFixed(2)}%)</td>`
+          ? `<td class="num">${r.reads} (${fp === null ? t('na') : fp.toFixed(2)}%)</td>`
           : '<td class="num">—</td>';
       });
       html += '</tr>';
     });
     html += '</tbody></table>';
-    document.getElementById('comparativa-wrap').innerHTML = html;
+    document.getElementById('comparison-wrap').innerHTML = html;
   }
 
   function renderSample(i) {
-    const res = muestras[i].result;
+    currentSample = i;
+    const res = samples[i].result;
     tabButtons.forEach((b, j) => {
       b.className = 'tab-btn' + (j === i ? ' active' : '');
     });
-    // secciones condicionales: se ocultan y se vuelven a mostrar por muestra
-    ['micro-section', 'hap-section', 'fondos-section', 'deljunc-section']
+    // conditional sections: hidden and re-shown per sample
+    ['micro-section', 'hap-section', 'backgrounds-section', 'deljunc-section',
+     'indelseq-section']
       .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
 
-    // Los enlaces de descarga se activan PRIMERO: así, aunque falle el
-    // renderizado de alguna tabla, los botones siempre funcionan.
+    // Download links are wired FIRST: that way, even if some table
+    // fails to render, the buttons always work.
     document.getElementById('dl-all').href     = `/api/download/${jobId}/all`;
     document.getElementById('dl-direct-url').textContent =
       location.origin + `/api/download/${jobId}/all`;
@@ -503,64 +665,66 @@
       res.microindels.summary.forEach(row => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td>${row.sitio}</td>
-          <td>${row.corte_1based}</td>
-          <td class="num">${row.evaluables}</td>
-          <td class="num">${row.con_microindel}</td>
-          <td class="num">${row.pct_microindel_sobre_evaluables}%</td>
-          <td class="num">${row.sitio_eliminado_por_deleccion_grande}</td>`;
+          <td>${row.site}</td>
+          <td>${row.cut_1based}</td>
+          <td class="num">${row.evaluable}</td>
+          <td class="num">${row.with_microindel}</td>
+          <td class="num">${row.pct_microindel_of_evaluable}%</td>
+          <td class="num">${row.site_removed_by_large_deletion}</td>`;
         tb.appendChild(tr);
       });
       document.getElementById('dl-micro-summary').href = dlHref(i, 'micro_summary');
       document.getElementById('dl-micro-read').href    = dlHref(i, 'micro_per_read');
       document.getElementById('dl-micro-alleles').href  = dlHref(i, 'micro_alleles');
-      const hap = res.microindels.haplotipos;
+      const hap = res.microindels.haplotypes;
       if (hap && hap.rows && hap.rows.length) {
         document.getElementById('hap-section').style.display = '';
-        document.getElementById('dl-hap').href = dlHref(i, 'micro_haplotipos');
+        document.getElementById('dl-hap').href = dlHref(i, 'micro_haplotypes');
         const keys = Object.keys(hap.rows[0]);
-        const hasFondo = keys.includes('fondo_alélico');
-        const siteCols = keys.filter(k => k !== 'haplotipo' && k !== 'n_lecturas'
-                                           && k !== 'pct_sobre_faseables'
-                                           && k !== 'fondo_alélico');
+        const hasBg = keys.includes('allelic_background');
+        const siteCols = keys.filter(k => k !== 'haplotype' && k !== 'n_reads'
+                                           && k !== 'pct_of_phasable'
+                                           && k !== 'allelic_background');
         let html = '<table class="results"><thead><tr>'
-          + '<th>Haplotipo</th>'
-          + (hasFondo ? '<th>Fondo alélico</th>' : '')
+          + '<th>' + t('th_haplotype') + '</th>'
+          + (hasBg ? '<th>' + t('th_bg_col') + '</th>' : '')
           + siteCols.map(c => `<th>${c}</th>`).join('')
-          + '<th class="num">Lecturas</th>'
-          + '<th class="num">% faseables</th></tr></thead><tbody>';
+          + '<th class="num">' + t('th_reads') + '</th>'
+          + '<th class="num">' + t('th_phasable') + '</th></tr></thead><tbody>';
         hap.rows.forEach(r => {
-          const hasIndel = siteCols.some(c => r[c] && r[c] !== 'sin_indel');
+          const hasIndel = siteCols.some(c => r[c] && r[c] !== 'no_indel');
           html += `<tr${hasIndel ? ' style="background:#fff7ed;"' : ''}>`
-            + `<td>${r.haplotipo}</td>`
-            + (hasFondo ? `<td>${r['fondo_alélico'] ?? ''}</td>` : '')
+            + `<td>${r.haplotype}</td>`
+            + (hasBg ? `<td>${r['allelic_background'] ?? ''}</td>` : '')
             + siteCols.map(c => `<td>${r[c] ?? ''}</td>`).join('')
-            + `<td class="num">${r.n_lecturas}</td>`
-            + `<td class="num">${r.pct_sobre_faseables}</td></tr>`;
+            + `<td class="num">${r.n_reads}</td>`
+            + `<td class="num">${r.pct_of_phasable}</td></tr>`;
         });
         html += `</tbody></table><div class="info-box" style="margin-top:10px;">`
-          + `Lecturas faseables (evaluables en todos los sitios): ${hap.n_faseables}</div>`;
+          + tf('phasable_note', {n: hap.n_phasable}) + `</div>`;
         document.getElementById('hap-table-wrap').innerHTML = html;
       }
-      const fon = res.microindels['fondos_alélicos'];
-      if (fon && fon.clusters && fon.clusters.length) {
-        document.getElementById('fondos-section').style.display = '';
-        const df = document.getElementById('dl-fondos');
-        if (df) df.href = dlHref(i, 'micro_fondos');
+      const bg = res.microindels['allelic_backgrounds'];
+      if (bg && bg.clusters && bg.clusters.length) {
+        document.getElementById('backgrounds-section').style.display = '';
+        const db = document.getElementById('dl-backgrounds');
+        if (db) db.href = dlHref(i, 'micro_backgrounds');
         let html = '<table class="results"><thead><tr>'
-          + '<th>Fondo</th><th class="num">Lecturas</th><th class="num">%</th>'
-          + '<th class="num">SNPs del fondo</th><th>SNPs (posición, ref>alt)</th>'
+          + '<th>' + t('th_background') + '</th><th class="num">' + t('th_reads') + '</th><th class="num">' + t('th_pct') + '</th>'
+          + '<th class="num">' + t('th_bg_snps') + '</th><th>' + t('th_snps_pos') + '</th>'
           + '</tr></thead><tbody>';
-        fon.clusters.forEach(r => {
-          html += `<tr><td>${r.fondo}</td><td class="num">${r.n_lecturas}</td>`
-            + `<td class="num">${r.pct}</td><td class="num">${r.n_snps_fondo ?? ''}</td>`
+        bg.clusters.forEach(r => {
+          html += `<tr><td>${r.background}</td><td class="num">${r.n_reads}</td>`
+            + `<td class="num">${r.pct}</td><td class="num">${r.background_snps ?? ''}</td>`
             + `<td style="font-family:monospace;font-size:12px;">${r.snps ?? ''}</td></tr>`;
         });
         html += '</tbody></table>';
-        document.getElementById('fondos-table-wrap').innerHTML = html;
+        document.getElementById('backgrounds-table-wrap').innerHTML = html;
+        const info = document.querySelector('#backgrounds-section .info-box');
+        info.innerHTML = t('backgrounds_info');
         const p = job.params || {};
-        document.getElementById('fondo-freq').textContent = p.snp_min_alt_freq ?? '0.2';
-        document.getElementById('fondo-depth').textContent = p.snp_min_depth ?? 10;
+        document.getElementById('background-freq').textContent = p.snp_min_alt_freq ?? '0.2';
+        document.getElementById('background-depth').textContent = p.snp_min_depth ?? 10;
       }
       renderMicroChart(res.microindels);
       try {
@@ -575,16 +739,17 @@
   }
 
   function showResults(job) {
+    resultsShown = true;
     document.getElementById('results-section').style.display = '';
-    // muestras: formato nuevo ({samples: [{name, result}]}) o antiguo
-    // (result directo de una única muestra)
+    // samples: new format ({samples: [{name, result}]}) or old one
+    // (direct result of a single sample)
     const r = job.result || {};
     dlMulti = Array.isArray(r.samples) && r.samples.length > 0;
-    muestras = dlMulti
+    samples = dlMulti
       ? r.samples.map(s => ({ name: s.name, result: s.result }))
-      : [{ name: job.sample_name || 'muestra', result: r }];
+      : [{ name: job.sample_name || t('sample_fallback'), result: r }];
     renderTabs();
-    renderComparativa();
+    renderComparison();
     renderSample(0);
   }
 
@@ -600,14 +765,16 @@
       const pill = document.getElementById('status-pill');
       if (j.status === 'done') {
         pill.className = 'status-pill status-done';
-        pill.textContent = 'completado';
+        pill.dataset.state = 'done';
+        pill.textContent = t('pill_done');
         showResults(j);
         return;
       } else if (j.status === 'error') {
         pill.className = 'status-pill status-error';
-        pill.textContent = 'error';
+        pill.dataset.state = 'error';
+        pill.textContent = t('pill_error');
         document.getElementById('error-section').style.display = '';
-        document.getElementById('error-msg').textContent = j.error || 'Error';
+        document.getElementById('error-msg').textContent = j.error || t('error_default');
         return;
       }
       setTimeout(poll, 1500);
@@ -617,10 +784,12 @@
   }
   poll();
 
-  // Latido: mientras esta pestaña esté abierta, la app no se queda dormida
-  // (el plan gratuito se apaga tras ~15 min de inactividad y perdería los
-  // resultados de este trabajo).
+  // Heartbeat: while this tab stays open, the app does not fall asleep
+  // (the free plan shuts down after ~15 min of inactivity and would
+  // lose this job's results).
   setInterval(() => fetch('/', {method: 'HEAD'}).catch(() => {}), 4 * 60 * 1000);
+
+  applyLang();
 </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-"""Genera la referencia editada (post-deleción) a partir del FASTA WT."""
+"""Builds the edited (post-deletion) reference from the WT FASTA."""
 from __future__ import annotations
 import io
 from pathlib import Path
@@ -8,12 +8,12 @@ from Bio.Seq import Seq
 
 
 def decode_fasta_bytes(data: bytes) -> str:
-    """Decodifica el contenido de un FASTA de forma tolerante.
+    """Decodes FASTA content tolerantly.
 
-    Acepta UTF-8, UTF-16 (con BOM, típico de Bloc de notas de Windows)
-    y, como último recurso, latin-1/cp1252 (acentos, comillas tipográficas
-    u otros caracteres pegados desde Word). Antes, un FASTA guardado en
-    Windows hacía fallar el análisis con un UnicodeDecodeError.
+    Accepts UTF-8, UTF-16 (with BOM, typical of Windows Notepad) and, as
+    a last resort, latin-1/cp1252 (accents, typographic quotes or other
+    characters pasted from Word). Previously, a FASTA saved on Windows
+    made the analysis fail with a UnicodeDecodeError.
     """
     if data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
         return data.decode("utf-16")
@@ -24,53 +24,53 @@ def decode_fasta_bytes(data: bytes) -> str:
 
 
 def parse_first_fasta_record(path):
-    """Devuelve el primer registro de un FASTA, con decodificación robusta."""
+    """Returns the first record of a FASTA file, with robust decoding."""
     text = decode_fasta_bytes(Path(path).read_bytes())
     if not text.lstrip().startswith(">"):
         raise ValueError(
-            f"El archivo '{path}' no parece un FASTA válido: debe empezar "
-            "por '>'. Si has pegado la secuencia desde Word o similar, "
-            "guárdala como texto plano (.fa/.txt) e inténtalo de nuevo."
+            f"File '{path}' does not look like a valid FASTA: it must "
+            "start with '>'. If you pasted the sequence from Word or "
+            "similar, save it as plain text (.fa/.txt) and try again."
         )
     return next(SeqIO.parse(io.StringIO(text), "fasta"))
 
 
 def write_fasta_index(fa: Path):
-    """Índice FAI en Python puro, sin samtools ni WSL."""
-    filas = []
-    nombre = None
-    longitud = 0
-    offset = bases_linea = bytes_linea = 0
+    """Pure-Python FAI index, without samtools or WSL."""
+    rows = []
+    name = None
+    length = 0
+    offset = bases_per_line = bytes_per_line = 0
     with open(fa, "rb") as f:
         while True:
             linea = f.readline()
             if not linea:
                 break
             if linea.startswith(b">"):
-                if nombre is not None:
-                    filas.append((nombre, longitud, offset, bases_linea, bytes_linea))
-                nombre = decode_fasta_bytes(linea[1:].split()[0])
-                longitud = 0
+                if name is not None:
+                    rows.append((name, length, offset, bases_per_line, bytes_per_line))
+                name = decode_fasta_bytes(linea[1:].split()[0])
+                length = 0
                 offset = f.tell()
-                bases_linea = bytes_linea = 0
+                bases_per_line = bytes_per_line = 0
             else:
                 bases = len(linea.rstrip(b"\r\n"))
-                if not bases_linea and bases:
-                    bases_linea, bytes_linea = bases, len(linea)
-                longitud += bases
-    if nombre is not None:
-        filas.append((nombre, longitud, offset, bases_linea, bytes_linea))
+                if not bases_per_line and bases:
+                    bases_per_line, bytes_per_line = bases, len(linea)
+                length += bases
+    if name is not None:
+        rows.append((name, length, offset, bases_per_line, bytes_per_line))
     Path(str(fa) + ".fai").write_text(
-        "".join("\t".join(map(str, fila)) + "\n" for fila in filas),
+        "".join("\t".join(map(str, row)) + "\n" for row in rows),
         encoding="utf-8")
 
 
 def build_edited_reference(wt_fa: Path, edit_fa: Path,
                            deletion_start: int, deletion_end: int) -> dict:
     """
-    Aplica la deleción [deletion_start, deletion_end] (1-based, inclusiva)
-    al amplicón WT y guarda el resultado en edit_fa.
-    Devuelve un dict con estadísticas.
+    Applies the deletion [deletion_start, deletion_end] (1-based,
+    inclusive) to the WT amplicon and saves the result to edit_fa.
+    Returns a dict of statistics.
     """
     rec = parse_first_fasta_record(wt_fa)
     seq = str(rec.seq).upper()
@@ -78,8 +78,8 @@ def build_edited_reference(wt_fa: Path, edit_fa: Path,
 
     if not (1 <= deletion_start < deletion_end <= wt_len):
         raise ValueError(
-            f"Coordenadas inválidas: start={deletion_start}, end={deletion_end}, "
-            f"longitud WT={wt_len}. Debe cumplir 1 ≤ start < end ≤ longitud."
+            f"Invalid coordinates: start={deletion_start}, end={deletion_end}, "
+            f"WT length={wt_len}. They must satisfy 1 <= start < end <= length."
         )
 
     ds, de = deletion_start, deletion_end
@@ -90,11 +90,11 @@ def build_edited_reference(wt_fa: Path, edit_fa: Path,
     edit_rec = SeqRecord(
         Seq(edit_seq),
         id=f"{rec.id}_EDIT_del{ds}_{de}",
-        description=f"WT con deleción de {de - ds + 1} nt entre posiciones {ds}-{de}",
+        description=f"WT with a {de - ds + 1} nt deletion between positions {ds}-{de}",
     )
     SeqIO.write([edit_rec], str(edit_fa), "fasta")
 
-    # Indexar ambos FASTA sin programas externos.
+    # Index both FASTA files without external programs.
     for fa in (wt_fa, edit_fa):
         write_fasta_index(fa)
 

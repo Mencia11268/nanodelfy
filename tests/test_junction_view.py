@@ -61,7 +61,7 @@ def test_vista_de_union_con_insercion_y_reseccion(tmp_path):
 
     dv = res["deletion_view"]
     assert dv, "deletion_view debe existir"
-    delecs = dv["deleciones"]
+    delecs = dv["deletions"]
     assert delecs, "debe haber deleciones recurrentes"
     # tres uniones distintas, ordenadas por frecuencia
     assert len(delecs) >= 3, f"esperaba 3 uniones, hay {len(delecs)}"
@@ -72,28 +72,28 @@ def test_vista_de_union_con_insercion_y_reseccion(tmp_path):
     # inserción de unión (azul) e inserción anclada en el flanco 5'
     # (también azul): juntas deben recuperar la mayor parte de GATTACAGCCTA
     con_ins = [d for d in delecs
-               if d["ins_union"]
-               or any(s["t"] == "i" for s in d["flanco5"])]
+               if d["junction_insertion"]
+               or any(s["t"] == "i" for s in d["flank5"])]
     assert con_ins, "debe detectarse la unión con inserción"
     assert con_ins[0]["n"] == 10
-    azules = con_ins[0]["ins_union"] + "".join(
-        s["seq"] for s in con_ins[0]["flanco5"] if s["t"] == "i")
+    azules = con_ins[0]["junction_insertion"] + "".join(
+        s["seq"] for s in con_ins[0]["flank5"] if s["t"] == "i")
     assert len(azules) >= 9, \
         f"la inserción NHEJ debe verse en azul, hay {azules!r}"
 
     # unión con resección 5': 5 bases tachadas en el flanco 5'
     con_res = [d for d in delecs
-               if any(s["t"] == "d" for s in d["flanco5"])]
+               if any(s["t"] == "d" for s in d["flank5"])]
     assert con_res, "debe detectarse la unión con deleción en el flanco 5'"
     r = con_res[0]
     assert r["n"] == 8
-    d_segs = [s for s in r["flanco5"] if s["t"] == "d"]
+    d_segs = [s for s in r["flank5"] if s["t"] == "d"]
     assert sum(len(s["seq"]) for s in d_segs) == 5, \
         "la resección de 5 nt debe quedar tachada en el flanco 5'"
     assert wt[DS - 20:DS - 15] == "".join(s["seq"] for s in d_segs), \
         "las bases tachadas deben ser las de la resección"
     # los segmentos m+d del flanco cubren los 30 nt de referencia
-    cubierto = sum(len(s["seq"]) for s in r["flanco5"] if s["t"] != "i")
+    cubierto = sum(len(s["seq"]) for s in r["flank5"] if s["t"] != "i")
     assert cubierto == 30
 
 
@@ -147,14 +147,14 @@ def test_deleccion_teorica_desde_guias(tmp_path):
         log=lambda m: None,
     )
 
-    t = res["deletion_view"]["teorica"]
+    t = res["deletion_view"]["theoretical"]
     assert t, "debe calcularse la deleción teórica"
-    assert t["guia5"] == "guia_A" and t["guia3"] == "guia_B"
+    assert t["guide5"] == "guia_A" and t["guide3"] == "guia_B"
     assert t["nuclease"] == "cas9"
     assert t["start"] == corte1 and t["end"] == corte2
     assert t["size"] == corte2 - corte1
     # el resto de la vista no se ve afectado
-    assert res["deletion_view"]["deleciones"][0]["n"] == 20
+    assert res["deletion_view"]["deletions"][0]["n"] == 20
 
 
 def test_coordenadas_de_deleccion_derivadas_de_guias(tmp_path):
@@ -195,11 +195,11 @@ def test_coordenadas_de_deleccion_derivadas_de_guias(tmp_path):
     )
 
     dv = res["deletion_view"]
-    t = dv["teorica"]
+    t = dv["theoretical"]
     assert t and t["size"] == corte2 - corte1
     # las coordenadas derivadas pasan a ser la deleción esperada
-    assert dv["esperada"]["start"] == corte1
-    assert dv["esperada"]["end"] == corte2
+    assert dv["expected"]["start"] == corte1
+    assert dv["expected"]["end"] == corte2
     # las lecturas precisas (según los cortes) son DEL_EXACT
     resumen = {r["class"]: r["reads"]
                for r in res["classification"]["summary"]}
@@ -207,39 +207,39 @@ def test_coordenadas_de_deleccion_derivadas_de_guias(tmp_path):
 
 
 def test_recorte_de_bordes_templados_unitario():
-    from nanodelfy.core.classify import _recorte_bordes_templados
+    from nanodelfy.core.classify import _trim_templated_edges
     rng = random.Random(99)
     region = "".join(rng.choice("ACGT") for _ in range(200))
     core = region[50:73]                     # copia exacta: 23 nt
     core1 = core[:10] + ("A" if core[10] != "A" else "C") + core[11:]
 
     # copia limpia y copia con 1 discrepancia: intactas
-    assert _recorte_bordes_templados(core, region) == core
-    assert _recorte_bordes_templados(core1, region) == core1
+    assert _trim_templated_edges(core, region) == core
+    assert _trim_templated_edges(core1, region) == core1
     # bases extra en el borde 5' SIN pérdida en el flanco: son una
     # inserción real y se conservan (aunque la copia sola alinee mejor)
-    assert _recorte_bordes_templados("G" + core, region) == "G" + core
-    assert _recorte_bordes_templados("GC" + core, region) == "GC" + core
+    assert _trim_templated_edges("G" + core, region) == "G" + core
+    assert _trim_templated_edges("GC" + core, region) == "GC" + core
     # bases extra en el borde 3': igual
-    assert _recorte_bordes_templados(core + "G", region) == core + "G"
+    assert _trim_templated_edges(core + "G", region) == core + "G"
     # bases extra CON pérdida equivalente en un homopolímero del flanco:
     # son compensación y se recortan
-    assert _recorte_bordes_templados("G" + core, region, perdidas5=1) == core
-    assert _recorte_bordes_templados("GC" + core, region, perdidas5=2) == core
-    assert _recorte_bordes_templados(core + "G", region, perdidas3=1) == core
+    assert _trim_templated_edges("G" + core, region, losses5=1) == core
+    assert _trim_templated_edges("GC" + core, region, losses5=2) == core
+    assert _trim_templated_edges(core + "G", region, losses3=1) == core
     # una sola base perdida con dos extra: solo se recorta la compensada
-    assert _recorte_bordes_templados(
-        "GC" + core, region, perdidas5=1) == "C" + core
+    assert _trim_templated_edges(
+        "GC" + core, region, losses5=1) == "C" + core
     # inserción NO templada: no se toca (aunque lleve borde extra)
     azar = "".join(rng.choice("ACGT") for _ in range(20))
     while any(sum(a != b for a, b in zip(azar, region[p:p + 20])) <= 3
               for p in range(181)):
         azar = "".join(rng.choice("ACGT") for _ in range(20))
-    assert _recorte_bordes_templados("G" + azar, region) == "G" + azar
-    assert _recorte_bordes_templados(
-        "G" + azar, region, perdidas5=1) == "G" + azar
+    assert _trim_templated_edges("G" + azar, region) == "G" + azar
+    assert _trim_templated_edges(
+        "G" + azar, region, losses5=1) == "G" + azar
     # inserción corta (NHEJ pequeño): no se toca
-    assert _recorte_bordes_templados("GATTACAGC", region) == "GATTACAGC"
+    assert _trim_templated_edges("GATTACAGC", region) == "GATTACAGC"
 
 
 def test_bordes_de_compensacion_en_insercion_templada(tmp_path):
@@ -295,14 +295,14 @@ def test_bordes_de_compensacion_en_insercion_templada(tmp_path):
         log=lambda m: None,
     )
 
-    delecs = res["deletion_view"]["deleciones"]
-    con_ins = [d for d in delecs if d["ins_union"]]
+    delecs = res["deletion_view"]["deletions"]
+    con_ins = [d for d in delecs if d["junction_insertion"]]
     assert con_ins, "debe haber uniones con inserción"
     # un único grupo con la inserción limpia y las 20 lecturas
     assert len(con_ins) == 1, \
         f"esperaba 1 grupo con inserción, hay {len(con_ins)}: " \
-        + "; ".join(f"{d['ins_union'][:30]}(n={d['n']})" for d in con_ins)
-    assert con_ins[0]["ins_union"] == ins, con_ins[0]["ins_union"]
+        + "; ".join(f"{d['junction_insertion'][:30]}(n={d['n']})" for d in con_ins)
+    assert con_ins[0]["junction_insertion"] == ins, con_ins[0]["junction_insertion"]
     assert con_ins[0]["n"] == 20, con_ins[0]["n"]
 
 
@@ -351,12 +351,12 @@ def test_bases_reales_en_borde_5_no_se_recortan(tmp_path):
         log=lambda m: None,
     )
 
-    delecs = res["deletion_view"]["deleciones"]
-    con_ins = [d for d in delecs if d["ins_union"]]
+    delecs = res["deletion_view"]["deletions"]
+    con_ins = [d for d in delecs if d["junction_insertion"]]
     assert len(con_ins) == 2, \
         f"esperaba 2 grupos con inserción, hay {len(con_ins)}: " \
-        + "; ".join(f"{d['ins_union'][:30]}(n={d['n']})" for d in con_ins)
-    por_ins = {d["ins_union"]: d["n"] for d in con_ins}
+        + "; ".join(f"{d['junction_insertion'][:30]}(n={d['n']})" for d in con_ins)
+    por_ins = {d["junction_insertion"]: d["n"] for d in con_ins}
     assert por_ins.get(ins) == 10, por_ins
     # las 6 lecturas con las 2 bases 5' reales forman su propio grupo
     assert por_ins.get(borde + ins) == 6, por_ins

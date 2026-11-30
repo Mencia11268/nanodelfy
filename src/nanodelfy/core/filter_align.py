@@ -1,12 +1,12 @@
-"""Filtrado y alineamiento Windows-friendly (sin pysam ni samtools).
+"""Windows-friendly filtering and alignment (no pysam or samtools).
 
-Usa:
-  - mappy   → bindings de minimap2 (instalable con pip en Windows)
-  - escritor BAM propio en Python puro (bgzf + estructura BAM) para escritura
+Uses:
+  - mappy   → minimap2 bindings (pip-installable on Windows)
+  - custom pure-Python BAM writer (bgzf + BAM structure) for output
 
-Devuelve dos cosas:
-  - lista de objetos AlnRecord (con API mínima compatible con pysam.AlignedSegment)
-  - ficheros .bam ordenados + índice .bai en disco para IGV
+Returns two things:
+  - a list of AlnRecord objects (minimal API compatible with pysam.AlignedSegment)
+  - sorted .bam files + .bai index on disk for IGV
 """
 from __future__ import annotations
 import gzip, math, struct, zlib
@@ -18,8 +18,8 @@ import mappy as mp
 
 
 # ----------------------------- AlnRecord -----------------------------
-# Imita la subconjunto de la API de pysam.AlignedSegment que necesita
-# classify.py. Permite eliminar la dependencia de pysam.
+# Mimics the subset of the pysam.AlignedSegment API needed by
+# classify.py. Removes the pysam dependency.
 
 @dataclass
 class AlnRecord:
@@ -32,11 +32,10 @@ class AlnRecord:
     query_length: int
     _tags: dict = field(default_factory=dict)
     is_unmapped_flag: bool = False
-    # Secuencia de la lectura EN ORIENTACIÓN DE REFERENCIA (igual que el
-    # campo SEQ del BAM): para lecturas en hebra reversa es el revcomp de la
-    # secuencia original. Los soft-clips del CIGAR se indexan sobre ella.
-    # Se usa para reconstruir uniones de deleción a partir de colas
-    # soft-clipped (parche R3EB_B).
+    # Read sequence IN REFERENCE ORIENTATION (same as the BAM SEQ
+    # field): for reverse-strand reads it is the revcomp of the original
+    # sequence. CIGAR soft-clips are indexed on it. Used to reconstruct
+    # deletion junctions from soft-clipped tails (R3EB_B patch).
     query_sequence: Optional[str] = None
 
     # ---- flags ----
@@ -49,7 +48,7 @@ class AlnRecord:
     @property
     def is_unmapped(self) -> bool: return bool(self.flag & 4) or self.is_unmapped_flag
 
-    # ---- coordenadas ----
+    # ---- coordinates ----
     @property
     def reference_end(self) -> int:
         end = self.reference_start
@@ -72,15 +71,15 @@ class AlnRecord:
             return self.query_length or 0
         return sum(L for op, L in self.cigartuples if op in (0, 1, 4, 7, 8))
 
-    # ---- coordenadas sobre la lectura (query) ----
-    # Imitan pysam.AlignedSegment.query_alignment_start / _end:
-    # posición en la lectura donde EMPIEZA y TERMINA la región alineada
-    # (excluye los soft/hard clips inicial y final).
+    # ---- read (query) coordinates ----
+    # Mimic pysam.AlignedSegment.query_alignment_start / _end:
+    # position in the read where the aligned region STARTS and ENDS
+    # (excludes leading and trailing soft/hard clips).
     @property
     def query_alignment_start(self) -> int:
         start = 0
         for op, L in self.cigartuples or []:
-            if op in (4, 5):   # S o H al inicio
+            if op in (4, 5):   # S or H at the start
                 start += L
             else:
                 break
@@ -106,15 +105,15 @@ class AlnRecord:
         return tag in self._tags
 
 
-# ----------------------------- FILTRADO -----------------------------
+# ----------------------------- FILTERING -----------------------------
 
 def filter_reads(in_fastq: Path, out_fastq_gz: Path,
                  min_quality: int, min_length: int, max_length: int,
                  threads: int = 4, log = print) -> dict:
-    log(f"  · filtrando Q≥{min_quality}, longitud {min_length}-{max_length} nt")
+    log(f"  · filtering Q>={min_quality}, length {min_length}-{max_length} nt")
     n_in, n_out = _filter_python(in_fastq, out_fastq_gz,
                                  min_quality, min_length, max_length)
-    log(f"  · {n_in} → {n_out} lecturas tras filtrado")
+    log(f"  · {n_in} → {n_out} reads after filtering")
     return {"reads_in": n_in, "reads_out": n_out}
 
 
@@ -154,30 +153,30 @@ def _filter_python(in_fastq, out_fastq_gz, minq, minl, maxl):
     return n_in, n_out
 
 
-# ----------------------------- ALINEAMIENTO -----------------------------
+# ----------------------------- ALIGNMENT -----------------------------
 
 def align_minimap2(fastq_gz: Path, ref_fa: Path, out_bam: Path,
                    threads: int = 4, log = print) -> List[AlnRecord]:
-    """Alinea con mappy y escribe un BAM ordenado con índice .bai (Python puro).
+    """Aligns with mappy and writes a sorted BAM with a .bai index (pure Python).
 
-    Devuelve la lista de AlnRecord (con API tipo pysam.AlignedSegment) para que
-    classify.py pueda usarlos directamente sin tener que releer el BAM.
+    Returns the list of AlnRecord (pysam.AlignedSegment-like API) so that
+    classify.py can use them directly without re-reading the BAM.
     """
-    log(f"  · alineando contra {ref_fa.name}")
+    log(f"  · aligning against {ref_fa.name}")
 
-    # bw por defecto de minimap2: fijar bw/bw_long a 2000 rompía el encadenado
-    # a través de deleciones grandes (la lectura quedaba parcial: 1438M + clip)
+    # minimap2 default bw: setting bw/bw_long to 2000 broke chaining
+    # across large deletions (the read became partial: 1438M + clip)
     aligner = mp.Aligner(
         str(ref_fa), preset="map-ont",
         n_threads=threads, best_n=5,
     )
     if not aligner:
-        raise RuntimeError(f"No se pudo construir el índice de {ref_fa}")
+        raise RuntimeError(f"Could not build the index for {ref_fa}")
 
     ref_lengths = [(name, len(aligner.seq(name))) for name in aligner.seq_names]
     ref_name_to_tid = {n: i for i, (n, _) in enumerate(ref_lengths)}
 
-    # Recolectar alineamientos en memoria (amplicones pequeños)
+    # Collect alignments in memory (small amplicons)
     alignments: List[dict] = []
     records: List[AlnRecord] = []
     n_reads = 0
@@ -208,7 +207,7 @@ def align_minimap2(fastq_gz: Path, ref_fa: Path, out_bam: Path,
                 flag |= 16
             if not is_primary:
                 flag |= 2048  # supplementary
-            # CIGAR: mappy entrega [length, op]; añadir soft-clips
+            # CIGAR: mappy yields [length, op]; add soft-clips
             qlen = len(seq)
             if h.strand == 1:
                 left_clip = h.q_st
@@ -227,7 +226,7 @@ def align_minimap2(fastq_gz: Path, ref_fa: Path, out_bam: Path,
             if right_clip > 0:
                 cigar.append((4, right_clip))
 
-            # Calcular ref_len a partir del CIGAR
+            # Compute ref_len from the CIGAR
             ref_len = sum(L for op, L in cigar if op in (0, 2, 3, 7, 8))
 
             tags = [("NM", "i", h.NM), ("AS", "i", h.mlen)]
@@ -255,45 +254,45 @@ def align_minimap2(fastq_gz: Path, ref_fa: Path, out_bam: Path,
                 query_sequence=bam_seq,
             ))
 
-    # Ordenar por (tid, pos); las no mapeadas al final
+    # Sort by (tid, pos); unmapped at the end
     def sort_key(a):
         if a["tid"] < 0:
             return (1 << 30, 0)
         return (a["tid"], a["pos"])
     alignments.sort(key=sort_key)
 
-    # Escribir BAM
+    # Write BAM
     _write_bam(out_bam, ref_lengths, alignments)
-    # Escribir índice .bai
+    # Write .bai index
     _write_bai(out_bam, ref_lengths, alignments)
-    log(f"  · {n_reads} lecturas → {len(alignments)} alineamientos ({out_bam.name})")
+    log(f"  · {n_reads} reads → {len(alignments)} alignments ({out_bam.name})")
     return records
 
 
 # ----------------------------- BAM WRITER (Python puro) -----------------------------
 #
-# Especificación SAM/BAM: https://samtools.github.io/hts-specs/SAMv1.pdf
-# Formato BGZF: bloques gzip de máx 65536 bytes, con extra field "BC"
-# que indica el tamaño del bloque comprimido.
+# SAM/BAM specification: https://samtools.github.io/hts-specs/SAMv1.pdf
+# BGZF format: gzip blocks of max 65536 bytes, with extra field "BC"
+# holding the size of the compressed block.
 
-BGZF_MAX_BLOCK = 65280  # tamaño de datos por bloque (margen de seguridad)
+BGZF_MAX_BLOCK = 65280  # data size per block (safety margin)
 BGZF_EOF = bytes.fromhex(
     "1f8b08040000000000ff0600424302001b0003000000000000000000"
 )
 BAM_MAGIC = b"BAM\x01"
 
-# Codificación BAM de bases: =ACMGRSVTWYHKDBN → 0..15
+# BAM base encoding: =ACMGRSVTWYHKDBN → 0..15
 _BAM_SEQ_TABLE = {c: i for i, c in enumerate("=ACMGRSVTWYHKDBN")}
 
 
 def _bgzf_compress_block(data: bytes) -> bytes:
-    """Comprime un bloque y devuelve el bloque BGZF completo."""
+    """Compresses a block and returns the complete BGZF block."""
     compressor = zlib.compressobj(6, zlib.DEFLATED, -15)
     cdata = compressor.compress(data) + compressor.flush()
     crc = zlib.crc32(data) & 0xFFFFFFFF
     isize = len(data) & 0xFFFFFFFF
-    # BSIZE = tamaño total del bloque - 1
-    # Total = 12 (header fijo) + 6 (subfield BC) + len(cdata) + 8 (CRC+ISIZE)
+    # BSIZE = total block size - 1
+    # Total = 12 (fixed header) + 6 (BC subfield) + len(cdata) + 8 (CRC+ISIZE)
     bsize = 12 + 6 + len(cdata) + 8 - 1
     header = (
         b"\x1f\x8b\x08\x04"                # magic + FLG (FEXTRA)
@@ -310,15 +309,15 @@ def _bgzf_compress_block(data: bytes) -> bytes:
 
 
 class _BgzfWriter:
-    """Escritor BGZF con tracking de virtual offsets para .bai."""
+    """BGZF writer with virtual-offset tracking for .bai."""
 
     def __init__(self, path: Path):
         self.fh = open(path, "wb")
         self.buf = bytearray()
-        self.coffset = 0  # offset comprimido del bloque actual
+        self.coffset = 0  # compressed offset of the current block
 
     def vo(self) -> int:
-        """Virtual offset actual = coffset << 16 | uoffset_in_block."""
+        """Current virtual offset = coffset << 16 | uoffset_in_block."""
         return (self.coffset << 16) | len(self.buf)
 
     def write(self, data: bytes):
@@ -362,7 +361,7 @@ def _encode_qual(qual: str, seq_len: int) -> bytes:
 
 
 def _encode_cigar(cigar: list) -> bytes:
-    """CIGAR en BAM: array uint32, ((length << 4) | op)."""
+    """CIGAR in BAM: uint32 array, ((length << 4) | op)."""
     return b"".join(struct.pack("<I", (L << 4) | op) for op, L in cigar)
 
 
@@ -385,7 +384,7 @@ def _encode_tags(tags: list) -> bytes:
             out.extend(str(val).encode("ascii", errors="replace"))
             out.append(0)
         else:
-            raise ValueError(f"tag type no soportado: {ttype}")
+            raise ValueError(f"unsupported tag type: {ttype}")
     return bytes(out)
 
 
@@ -395,7 +394,7 @@ def _write_bam(path: Path, ref_lengths, alignments):
     hdr_text = "@HD\tVN:1.6\tSO:coordinate\n"
     for name, L in ref_lengths:
         hdr_text += f"@SQ\tSN:{name}\tLN:{L}\n"
-    hdr_text += "@PG\tID:nanodel\tPN:nanodel\tCL:mappy minimap2\n"
+    hdr_text += "@PG\tID:nanodelfy\tPN:nanodelfy\tCL:mappy minimap2\n"
     hdr_bytes = hdr_text.encode("ascii")
 
     w.write(BAM_MAGIC)
@@ -435,7 +434,7 @@ def _write_bam(path: Path, ref_lengths, alignments):
             + qual_b
             + tags_b
         )
-        # Record virtual offset (inicio del registro) — útil para .bai
+        # Record virtual offset (record start) — used by .bai
         a["_vo_start"] = w.vo()
         w.write(struct.pack("<i", len(body)))
         w.write(body)
@@ -445,7 +444,7 @@ def _write_bam(path: Path, ref_lengths, alignments):
 
 
 def _reg2bin(beg: int, end: int) -> int:
-    """Función oficial reg2bin del SAM/BAM spec."""
+    """Official reg2bin function from the SAM/BAM spec."""
     end -= 1
     if (beg >> 14) == (end >> 14): return ((1 << 15) - 1) // 7 + (beg >> 14)
     if (beg >> 17) == (end >> 17): return ((1 << 12) - 1) // 7 + (beg >> 17)
@@ -456,9 +455,9 @@ def _reg2bin(beg: int, end: int) -> int:
 
 
 def _write_bai(bam_path: Path, ref_lengths, alignments):
-    """Escribe un índice .bai mínimo pero válido."""
+    """Writes a minimal but valid .bai index."""
     bai_path = Path(str(bam_path) + ".bai")
-    # Agrupar por tid
+    # Group by tid
     by_tid = {i: [] for i in range(len(ref_lengths))}
     n_no_coor = 0
     for a in alignments:
@@ -491,7 +490,7 @@ def _write_bai(bam_path: Path, ref_lengths, alignments):
                 for w in range(w_start, w_end + 1):
                     if w not in linear_idx or a["_vo_start"] < linear_idx[w]:
                         linear_idx[w] = a["_vo_start"]
-            # Coalescer chunks contiguos por bin
+            # Coalesce contiguous chunks per bin
             f.write(struct.pack("<i", len(bin_map)))
             for b, chunks in bin_map.items():
                 chunks.sort()
@@ -514,5 +513,5 @@ def _write_bai(bam_path: Path, ref_lengths, alignments):
                 vo = linear_idx.get(w, last_vo)
                 last_vo = vo
                 f.write(struct.pack("<Q", vo))
-        # n_no_coor (opcional)
+        # n_no_coor (optional)
         f.write(struct.pack("<Q", n_no_coor))

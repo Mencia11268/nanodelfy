@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nanodelfy"
-version = "1.2.0"
-description = "Deleciones CRISPR en amplicones de lecturas largas (Nanopore/PacBio) con Cas9 o Cas12a"
+version = "1.3.0"
+description = "CRISPR deletions in long-read (Nanopore/PacBio) amplicons with Cas9 or Cas12a"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

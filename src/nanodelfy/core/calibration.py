@@ -1,33 +1,33 @@
-"""Capa estadística de calibración del ruido.
+"""Statistical noise-calibration layer.
 
-Separa lecturas de señal y de ruido SIN alterar la clasificación
-determinista: es una capa aditiva que añade columnas por lectura y una
-sección al resumen.
+Separates signal reads from noise WITHOUT altering the deterministic
+classification: it is an additive layer that adds per-read columns and a
+summary section.
 
-Método (calibración empírica, tipo CRISPRLungo pero no paramétrica):
+Method (empirical calibration, CRISPRLungo-like but non-parametric):
 
-  1. La hipótesis nula H0 es "la lectura es WT (no editada)". Bajo H0,
-     una lectura solo contiene ruido de secuenciación.
-  2. La distribución nula se estima con las PROPIAS lecturas WT de la
-     muestra (clases WT y WT_PARTIAL): son lecturas reales con el mismo
-     ruido de secuenciación que el resto de la muestra. Si la muestra no
-     tiene lecturas WT suficientes (mínimo 20), la capa se desactiva con
-     un aviso (o se indica una muestra control WT con `wt_control`).
-  3. Estadísticos por lectura (continuos, no censurados):
-       - max_d_wt:  la mayor operación D del CIGAR del alineamiento
-                    primario contra WT (evidencia estructural de deleción)
-       - as_margin: AS(EDIT) − AS(WT) de los alineamientos primarios
-                    (evidencia por preferencia de alineamiento)
-  4. Cada lectura recibe p-valores empíricos un lado
-        P(estadístico de una lectura WT ≥ el de esta lectura)
-     y un indicador de significación (p < 0.05).
+  1. The null hypothesis H0 is "the read is WT (unedited)". Under H0,
+     a read only contains sequencing noise.
+  2. The null distribution is estimated from the sample's OWN WT reads
+     (WT and WT_PARTIAL classes): real reads with the same sequencing
+     noise as the rest of the sample. If the sample does not have enough
+     WT reads (minimum 20), the layer is disabled with a warning (or a
+     WT control sample can be provided via `wt_control`).
+  3. Per-read statistics (continuous, not censored):
+       - max_d_wt:  the largest D operation in the CIGAR of the primary
+                    alignment against WT (structural deletion evidence)
+       - as_margin: AS(EDIT) − AS(WT) of the primary alignments
+                    (alignment-preference evidence)
+  4. Each read receives one-sided empirical p-values
+        P(statistic of a WT read >= this read's statistic)
+     and a significance flag (p < 0.05).
 
-El resumen incluye el "número esperado de falsos positivos": la suma de
-los p-valores de las lecturas clasificadas como editadas, es decir, cuántas
-de ellas serían compatibles con puro ruido WT.
+The summary includes the "expected number of false positives": the sum of
+the p-values of reads classified as edited, i.e. how many of them would
+be compatible with pure WT noise.
 
-La clasificación determinista (reglas del clasificador) NO cambia: esta
-capa solo la anota con significación estadística.
+The deterministic classification (classifier rules) does NOT change: this
+layer only annotates it with statistical significance.
 """
 from __future__ import annotations
 
@@ -39,17 +39,17 @@ from .classify import (
     WT_CLASSES, EDITED_CLASSES, NON_INFORMATIVE_CLASSES,
 )
 
-# Mínimo de lecturas WT para estimar la nula; por debajo, se desactiva.
+# Minimum number of WT reads to estimate the null; below it, disabled.
 MIN_NULL_READS = 20
-# Umbral de significación por lectura
+# Per-read significance threshold
 P_SIG = 0.05
 
 
 def read_noise_metrics(ev: ReadEvidence) -> Dict[str, int]:
-    """Estadísticos de ruido por lectura, independientes de su clase.
+    """Per-read noise statistics, independent of the read class.
 
-    - max_d_wt:  mayor D del CIGAR del alineamiento primario WT (nt, 0 si no hay)
-    - as_margin: AS(EDIT) − AS(WT) de los mejores alineamientos primarios
+    - max_d_wt:  largest D in the CIGAR of the primary WT alignment (nt, 0 if none)
+    - as_margin: AS(EDIT) − AS(WT) of the best primary alignments
     """
     wt = best_primary(ev.wt_alns)
     ed = best_primary(ev.edit_alns)
@@ -63,9 +63,9 @@ def read_noise_metrics(ev: ReadEvidence) -> Dict[str, int]:
 
 def build_null_distribution(evidence: Dict[str, ReadEvidence],
                             classes: Dict[str, str]) -> Dict:
-    """Distribución nula empírica a partir de las lecturas clasificadas WT.
+    """Empirical null distribution from reads classified as WT.
 
-    Devuelve {'n': int, 'max_d_wt': [ordenados], 'as_margin': [ordenados]}.
+    Returns {'n': int, 'max_d_wt': [sorted], 'as_margin': [sorted]}.
     """
     null_d: List[int] = []
     null_m: List[int] = []
@@ -81,7 +81,7 @@ def build_null_distribution(evidence: Dict[str, ReadEvidence],
 
 
 def _empirical_p(sorted_vals: List[int], x: int) -> Optional[float]:
-    """p-valor empírico un lado: P(nula ≥ x). Con corrección (1+n)."""
+    """One-sided empirical p-value: P(null >= x). With (1+n) correction."""
     if not sorted_vals:
         return None
     n_ge = len(sorted_vals) - bisect_left(sorted_vals, x)
@@ -91,10 +91,10 @@ def _empirical_p(sorted_vals: List[int], x: int) -> Optional[float]:
 def annotate_with_significance(rows: List[dict],
                                evidence: Dict[str, ReadEvidence],
                                classes: Dict[str, str]) -> Optional[dict]:
-    """Añade a cada fila las columnas de calibración estadística.
+    """Adds the statistical-calibration columns to each row.
 
-    Devuelve un dict de resumen de la calibración (o None si no hay nula).
-    `rows` se modifica in place: cada dict gana las claves
+    Returns a calibration summary dict (or None if there is no null).
+    `rows` is modified in place: each dict gains the keys
     max_d_wt, as_margin, p_as_margin, p_max_d, sig_noise.
     """
     null = build_null_distribution(evidence, classes)
@@ -107,8 +107,8 @@ def annotate_with_significance(rows: List[dict],
         ev = evidence.get(row["read_id"])
         if ev is None:
             continue
-        # Las lecturas TRUNCADAS (regiones idénticas WT/EDIT) tienen margen ~0
-        # por construcción: el p-valor no es comparable y se dejan vacías.
+        # TRUNCATED reads (regions identical in WT/EDIT) have margin ~0
+        # by construction: the p-value is not comparable and is left empty.
         if classes.get(row["read_id"]) in NON_INFORMATIVE_CLASSES:
             row["max_d_wt"] = ""
             row["as_margin"] = ""

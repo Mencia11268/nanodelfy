@@ -1,104 +1,159 @@
 # Changelog
 
-Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
-Versionado [SemVer](https://semver.org/lang/es/).
+Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versioning [SemVer](https://semver.org/).
 
-## [1.0.0] — 2026-11-18
+## [1.3.0] — 2026-11-30
 
-Primera versión pública. nanodelfy unifica y generaliza la app NanoDel
-(versiones AESC7 y MmC7) para su uso con cualquier amplicón.
+### Changed
 
-### Añadido
+- Full translation of the program to **English**: UI, logs, server
+  messages, CLI help, TSV/Excel result headers, JSON keys and output
+  file names (e.g. `.results.xlsx`, `.BAMs_for_IGV.zip`,
+  `.microindels_*.tsv`, `.allelic_backgrounds.tsv`). README and presets
+  translated too.
+- Renamed JSON keys of the results view: `flank5`/`flank3`,
+  `junction_insertion`, `from_guide`/`to_guide`, `label`, `expected`,
+  `theoretical`, `cuts`, `deletions`, `site`, `cut_1based`, `cut_rel`,
+  `alleles`, `n_reads`, `pct_of_evaluable`, `events`, `segments`,
+  `haplotypes`, `allelic_backgrounds`, `guides_not_found`, etc.
+- Footer version corrected (it still said v1.1.3).
 
-- Unificación de las dos versiones de NanoDel (AESC7 y MmC7) en un único
-  paquete `nanodelfy` con estructura `src/` y CLI de dos subcomandos:
-  `nanodelfy run` (pipeline reproducible) y `nanodelfy web` (interfaz web local).
-- Generalización: coordenadas de deleción, amplicón y guías son parámetros;
-  la referencia EDIT se genera desde el WT automáticamente.
-- Parámetro `nuclease` (`cas9`/`cas12a`) en `locate_cut_sites` y en la
-  interfaz web: reglas de corte específicas por nucleasa (Cas9: NGG, corte
-  romo; Cas12a: TTTV, nicks a 18/23 nt del extremo PAM-proximal).
-- Presets JSON (`aesc7.json`, `mmc7.json`) con los parámetros validados de
-  los amplicones originales.
-- Tests automatizados: sitios de corte (Cas9 y Cas12a, hebras ±) y test de
-  humo end-to-end del pipeline con datos sintéticos (30 WT + 30 EDIT,
-  deleción de 120 nt).
-- Documentación completa: README (español e inglés), CHANGELOG, LICENSE (MIT),
-  CITATION.cff, CONTRIBUTING y flujo de CI (GitHub Actions).
-- Ventana WT (`wt_min`/`wt_max`) opcional: si no se indica, se deriva del
-  tamaño del amplicón (±4 %) en lugar de estar fijada a un amplicón concreto.
-- Módulo FRT opcional con activación explícita (`frt_analysis` true/false)
-  o automática (guía FRT canónica).
+### Added
 
-### Corregido
+- **Language button** (ES/EN) in the web interface: English by default,
+  persisted in the browser. It only affects the interface; result files
+  are always in English.
+- Microindel sequence chart: when no recurrent alleles with >= 3 reads
+  exist in a sample, an explanatory message is shown instead of silently
+  hiding the section (it previously looked like a bug).
 
-- Parche R3EB_B: reconstrucción de uniones de deleción a partir de colas
-  soft-clipped (incluido desde las versiones reparadas de NanoDel).
-- Falso positivo en lecturas WT con errores concentrados en un segmento
-  (clasificador estructural heredado).
+## [1.2.0] — 2026-11-28
 
-### Heredado de NanoDel (versiones previas)
+### Added
 
-- Clasificador por lectura con doble alineamiento (WT y EDIT).
-- Análisis de microindels alrededor de cortes de guía.
-- Módulo FRT específico (MmC7).
+- **Several FASTQ files in one run** (web and CLI): all samples are
+  analyzed under the same conditions, one sample per file, each named
+  after its file. The results page shows per-sample tabs and a
+  comparison table; downloads are per sample.
+- Expected deletion coordinates are now optional: with two or more
+  guides they are derived from the guide cuts according to the
+  nuclease.
+- Theoretical deletion (size and guide cuts) shown in the junction
+  chart, next to the difference (Delta) of each observed variant.
+- Result filenames in English (`.results.xlsx`, `.BAMs_for_IGV.zip`).
 
-## [1.1.0] — 2026-11-18
+### Fixed
 
-### Añadido
+- Templated-insertion edge trimming is conservative and evidence-based:
+  only bases with real evidence of loss are trimmed, so 5'-edge bases
+  that are probably real insertions are preserved, and each observed
+  insertion form stays in its own group (no similarity-based grouping).
 
-- Capa estadística de calibración del ruido (no paramétrica, tipo
-  CRISPRLungo pero empírica): la distribución nula se estima con las
-  propias lecturas WT de la muestra; cada lectura informativa recibe
-  p-valores empíricos (`p_as_margin`, `p_max_d`) y un indicador
-  `sig_noise`; el resumen incluye CALIB_NULL / CALIB_SIG /
-  CALIB_EXP_FP (falsos positivos esperados bajo H0). La clasificación
-  determinista NO cambia: la capa es aditiva y se desactiva sola si
-  hay menos de 20 lecturas WT (aviso) o con `--no-calibration`.
-- Búsqueda directa de la unión (4ª fuente de evidencia) en
-  `classify_deletion`: semillas exactas de 8 nt a ambos lados de la
-  unión esperada + verificación de identidad de flancos. Resuelve el
-  fallback EDIT débil en deleciones pequeñas (~120 pb): la unión
-  flanco5+flanco3 es evidencia independiente del tamaño de la deleción.
-- Control de especificidad de la búsqueda de unión: si la unión ya
-  existe de forma nativa en el WT (flancos dentro de repeticiones
-  compuestas, p. ej. sitios FRT pseudopalíndromos), la búsqueda se
-  desactiva automáticamente para todo el amplicón (descubierto con el
-  control MmC7 real: 8.579 falsos positivos sin este control; 0 con él).
+## [1.1.3] — 2026-11-25
 
-### Validación
+### Added
 
-- Control MmC7 (9.648 lecturas WT simuladas badread ont_hac): clases
-  estructurales idénticas a la versión 1.0.0 (0 falsos positivos);
-  capa estadística: 0 lecturas editadas significativas, FP esperados 0.
-- amp120 (deleción real de 120 pb, 293 WT + 298 EDIT): sensibilidad
-  94,6 % → 95,0 % (una lectura EDIT recuperada por la búsqueda de
-  unión), 0 falsos positivos; las 283 lecturas editadas son
-  estadísticamente significativas (p < 0,05), FP esperados 1,05.
-- Tests: 15/15 (8 de búsqueda de unión y calibración, incluido el caso
-  de repeticiones FRT).
-
-### Corregido
-
-- CLI: faltaban las opciones `--wt-min`/`--wt-max` (provocaba un error
-  inmediato si se usaban).
-
-## [1.1.1] — 2026-11-18
-
-### Cambiado
-
-- Nombre del paquete: ampdel → **nanodelfy** (nombre libre en PyPI,
-  elegido por la usuaria; derivado de NanoDel, el desarrollo original).
-  Renombrado el paquete, el ejecutable CLI, los presets, la documentación
-  y los tests. Sin cambios funcionales.
+- Version archived in Zenodo (DOI 10.5281/zenodo.24534251).
 
 ## [1.1.2] — 2026-11-23
 
-### Corregido
+### Fixed
 
-- Dependencias de instalación: faltaba `biopython` (usada por
-  `refs.py`/`pipeline.py`) y se eliminó `pysam`, que no se usa (la
-  escritura de BAM es en Python puro). Instalar desde cero fallaba
-  sin estos cambios.
-- CI: matriz reducida a ubuntu + macos (en Windows `mappy` no tiene
-  binarios precompilados; se documenta usar WSL o conda).
+- Installation dependencies: `biopython` was missing (used by
+  `refs.py`/`pipeline.py`) and `pysam` was removed since it is not used
+  (BAM writing is pure Python). Installing from scratch failed without
+  these changes.
+- CI: matrix reduced to ubuntu + macos (on Windows `mappy` has no
+  precompiled binaries; using WSL or conda is documented).
+
+## [1.1.1] — 2026-11-18
+
+### Changed
+
+- Package name: ampdel -> **nanodelfy** (a free name on PyPI, chosen by
+  the author; derived from NanoDel, the original development). The
+  package, CLI executable, presets, documentation and tests were renamed.
+  No functional changes.
+
+## [1.1.0] — 2026-11-18
+
+### Added
+
+- Statistical noise-calibration layer (non-parametric, CRISPRLungo-like
+  but empirical): the null distribution is estimated with the sample's
+  own WT reads; every informative read receives empirical p-values
+  (`p_as_margin`, `p_max_d`) and a `sig_noise` indicator; the summary
+  includes CALIB_NULL / CALIB_SIG / CALIB_EXP_FP (expected false
+  positives under H0). The deterministic classification does NOT
+  change: the layer is additive and disables itself if there are fewer
+  than 20 WT reads (with a warning) or with `--no-calibration`.
+- Direct junction search (4th source of evidence) in
+  `classify_deletion`: exact 8 nt seeds on both sides of the expected
+  junction + flank identity verification. Fixes the weak EDIT fallback
+  in small deletions (~120 bp): the flank5+flank3 junction is evidence
+  independent of the deletion size.
+- Specificity control for the junction search: if the junction already
+  exists natively in the WT (flanks inside composite repeats, e.g.
+  pseudopalindromic FRT sites), the search is automatically disabled
+  for the whole amplicon (found with the real MmC7 control: 8,579 false
+  positives without this control; 0 with it).
+
+### Validation
+
+- MmC7 control (9,648 simulated WT reads, badread ont_hac): structural
+  classes identical to version 1.0.0 (0 false positives); statistical
+  layer: 0 significant edited reads, expected FP 0.
+- amp120 (real 120 bp deletion, 293 WT + 298 EDIT): sensitivity
+  94.6 % -> 95.0 % (one EDIT read recovered by the junction search),
+  0 false positives; the 283 edited reads are statistically significant
+  (p < 0.05), expected FP 1.05.
+- Tests: 15/15 (8 of junction search and calibration, including the FRT
+  repeats case).
+
+### Fixed
+
+- CLI: the `--wt-min`/`--wt-max` options were missing (immediate error
+  if used).
+
+## [1.0.0] — 2026-11-18
+
+First public version. nanodelfy unifies and generalizes the NanoDel app
+(AESC7 and MmC7 versions) for use with any amplicon.
+
+### Added
+
+- Unification of the two NanoDel versions (AESC7 and MmC7) into a
+  single `nanodelfy` package with a `src/` layout and a two-subcommand
+  CLI: `nanodelfy run` (reproducible pipeline) and `nanodelfy web`
+  (local web interface).
+- Generalization: deletion coordinates, amplicon and guides are
+  parameters; the EDIT reference is generated from the WT automatically.
+- `nuclease` parameter (`cas9`/`cas12a`) in `locate_cut_sites` and in
+  the web interface: nuclease-specific cut rules (Cas9: NGG, blunt cut;
+  Cas12a: TTTV, nicks at 18/23 nt from the PAM-proximal end).
+- JSON presets (`aesc7.json`, `mmc7.json`) with the validated
+  parameters of the original amplicons.
+- Automated tests: cut sites (Cas9 and Cas12a, both strands) and an
+  end-to-end pipeline smoke test with synthetic data (30 WT + 30 EDIT,
+  120 nt deletion).
+- Full documentation: README, CHANGELOG, LICENSE (MIT), CITATION.cff,
+  CONTRIBUTING and a CI workflow (GitHub Actions).
+- Optional WT window (`wt_min`/`wt_max`): if not provided, it is
+  derived from the amplicon size (±4 %) instead of being fixed to a
+  specific amplicon.
+- Optional FRT module with explicit activation (`frt_analysis`
+  true/false) or automatic (canonical FRT guide).
+
+### Fixed
+
+- R3EB_B patch: reconstruction of deletion junctions from soft-clipped
+  tails (included since the repaired NanoDel versions).
+- False positive in WT reads with errors concentrated in one segment
+  (inherited structural classifier).
+
+### Inherited from NanoDel (previous versions)
+
+- Per-read classifier with dual alignment (WT and EDIT).
+- Microindel analysis around guide cuts.
+- FRT-specific module (MmC7).

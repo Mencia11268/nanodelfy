@@ -233,7 +233,7 @@ footer {
   margin-top: 32px;
 }
 
-/* --- Alineamientos de indels recurrentes por guía --- */
+/* --- Recurrent indel alignments per guide --- */
 .aln-block { margin-bottom: 18px; }
 .aln-block h3 {
   margin: 0 0 6px 0;
@@ -281,7 +281,7 @@ footer {
 .logo-job { width: 170px; margin-bottom: 10px; }
 header h1 { overflow: visible; }
 
-/* --- Barra de la deleción en la secuencia de la unión --- */
+/* --- Deletion bar in the junction sequence --- */
 .del-bar {
   display: inline-block;
   background: #dc2626;
@@ -296,7 +296,7 @@ header h1 { overflow: visible; }
   white-space: nowrap;
 }
 
-/* ---- pestañas de muestras (varios FASTQ en un mismo trabajo) ---- */
+/* ---- sample tabs (several FASTQs in one job) ---- */
 #muestras-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -318,3 +318,18 @@ header h1 { overflow: visible; }
   color: #fff;
   font-weight: 600;
 }
+
+/* language toggle button */
+#lang-toggle {
+  float: right;
+  margin-left: 8px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+#lang-toggle:hover { border-color: var(--accent, #3572b0); }
