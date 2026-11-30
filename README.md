@@ -254,8 +254,8 @@ The tests use self-generated synthetic data (no downloads required).
 
 If you use nanodelfy, cite the version archived in Zenodo:
 
-> Mencia, A., Murillas, R., & Garcia Diez, M. (2026). nanodelfy 1.1.3.
-> Zenodo. https://doi.org/10.5281/zenodo.24534251
+> Mencia, A., Murillas, R., & Garcia Diez, M. (2026). nanodelfy 1.3.1.
+> Zenodo. https://doi.org/10.5281/zenodo.24686293
 
 To refer to the set of versions, use the concept DOI:
 https://doi.org/10.5281/zenodo.24498243. The `CITATION.cff` file contains
