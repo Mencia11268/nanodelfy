@@ -7,11 +7,26 @@ Versioning [SemVer](https://semver.org/).
 
 ### Added
 
+- Classification summary and "Chart: class distribution": two new rows —
+  MICROINDEL (reads with microindels at a guide cut, without a large
+  deletion or inversion) and EDITED_TOTAL (any edit: deletions +
+  inversions + microindels), both drawn in the chart. The microindel
+  analysis now runs before the classification so that its reads can be
+  folded into the summary; EDITED_ANY is relabelled "Any large edit
+  (deletion + inversion)" and keeps its previous value. The class codes
+  in the TSV/JSON files are unchanged.
+
 - "Recurrent indels per guide: sequence" chart: the reference row now marks
   the guide protospacer (violet underline) and the cut position — or the
   5-nt cut region for staggered cas12a cuts — highlighted in yellow.
 
 ### Changed
+
+- Results page: WT is displayed as "Unedited" (and WT_PARTIAL /
+  WT_TRUNCATED / WT_ANY accordingly, "Sin editar" with the page in
+  Spanish) in the classification table, the class-distribution chart
+  and the sample comparison. Only the displayed labels change; the
+  class codes in the TSV/JSON files keep their names.
 
 - Indel position normalization now resolves ambiguous indels (e.g. one
   deleted base inside an "ATATAT" repeat, attributable to either side) at

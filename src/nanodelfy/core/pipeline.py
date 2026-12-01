@@ -101,40 +101,16 @@ def run_full_pipeline(
     set_progress(65, "Aligning against REF_EDIT")
     edit_records = align_minimap2(filt_fq, edit_fa, bam_edit, log=log)
 
-    # ------- 4) Classification
-    set_progress(85, "Classifying reads")
-    log("[4/4] Classifying reads...")
-    # (wt_seq was read in step 0; R3EB_B patch: reconstruct junctions
-    # from soft-clips using the WT sequence)
-    p = Params(
-        deletion_start=params["deletion_start"],
-        deletion_end=params["deletion_end"],
-        wt_length=ref_stats["wt_length"],
-        wt_seq=wt_seq,
-        breakpoint_tolerance=params.get("breakpoint_tolerance", 50),
-        min_sv_deletion=params.get("min_sv_deletion", 1500),
-        min_edit_ref_coverage=params.get("min_edit_ref_coverage", 0.80),
-        min_mapq=params.get("min_mapq", 20),
-        wt_min=params.get("wt_min"),
-        wt_max=params.get("wt_max"),
-        nhej_search_window=params.get("nhej_search_window", 500),
-        min_junction_insertion=params.get("min_junction_insertion", 5),
-        calibration=params.get("calibration", True),
-    )
-    cls_stats = run_classification(
-        wt_records, edit_records, p,
-        out_tsv=out_dir / f"{sample_name}.read_classification.tsv",
-        out_summary=out_dir / f"{sample_name}.summary.tsv",
-        out_xlsx=out_dir / f"{sample_name}.results.xlsx",
-    )
-
-    # ------- 5) Microindels around guide cut sites (optional)
+    # ------- 4) Microindels around guide cut sites (optional)
+    # Runs BEFORE the classification so that the reads with a microindel
+    # can be folded into the classification summary (MICROINDEL and
+    # EDITED_TOTAL rows).
+    set_progress(85, "Analyzing microindels at guide cut sites")
     micro_stats = None
     theoretical = None
     guides_text = params.get("guides", "")
     if guides_text and guides_text.strip():
-        set_progress(90, "Analyzing microindels at guide cut sites")
-        log("[5/5] Microindels around guide cut sites...")
+        log("[4/5] Microindels around guide cut sites...")
         guides = parse_guides(guides_text)
         if guides:
             # Theoretical deletion between the cut sites of two distinct
@@ -179,6 +155,38 @@ def run_full_pipeline(
             )
         else:
             log("  [WARNING] No guide could be parsed; step skipped")
+
+    # ------- 5) Classification (needs the microindel reads for the
+    # ------- MICROINDEL / EDITED_TOTAL rows of the summary)
+    set_progress(90, "Classifying reads")
+    log("[5/5] Classifying reads...")
+    # (wt_seq was read in step 0; R3EB_B patch: reconstruct junctions
+    # from soft-clips using the WT sequence)
+    p = Params(
+        deletion_start=params["deletion_start"],
+        deletion_end=params["deletion_end"],
+        wt_length=ref_stats["wt_length"],
+        wt_seq=wt_seq,
+        breakpoint_tolerance=params.get("breakpoint_tolerance", 50),
+        min_sv_deletion=params.get("min_sv_deletion", 1500),
+        min_edit_ref_coverage=params.get("min_edit_ref_coverage", 0.80),
+        min_mapq=params.get("min_mapq", 20),
+        wt_min=params.get("wt_min"),
+        wt_max=params.get("wt_max"),
+        nhej_search_window=params.get("nhej_search_window", 500),
+        min_junction_insertion=params.get("min_junction_insertion", 5),
+        calibration=params.get("calibration", True),
+    )
+    cls_stats = run_classification(
+        wt_records, edit_records, p,
+        out_tsv=out_dir / f"{sample_name}.read_classification.tsv",
+        out_summary=out_dir / f"{sample_name}.summary.tsv",
+        out_xlsx=out_dir / f"{sample_name}.results.xlsx",
+        microindel_reads=(micro_stats or {}).get("microindel_read_ids"),
+    )
+    # internal field (large): do not serialize it into the job JSON
+    if micro_stats is not None:
+        micro_stats.pop("microindel_read_ids", None)
 
     # Optional FRT module (heritage of the MmC7/FRT analysis): conservative
     # analysis of the FRT region, separate from the historical structural

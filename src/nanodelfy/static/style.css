@@ -168,6 +168,8 @@ table.results td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .cls-OTHER              { color: var(--warn); }
 .cls-DEL_ANY            { color: var(--accent-dark); font-weight: 700; }
 .cls-EDITED_ANY         { color: var(--ok);      font-weight: 700; }
+.cls-MICROINDEL         { color: #d97706;        font-weight: 700; }
+.cls-EDITED_TOTAL       { color: #0891b2;        font-weight: 700; }
 .cls-TOTAL              { color: var(--ink); }
 
 .download-grid {

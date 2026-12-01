@@ -1002,10 +1002,17 @@ def run_microindel_analysis(
             f"sequence matches the wild-type allele (not the edited one) "
             f"and that it does not span the deletion junction.")
 
+    # Read IDs with a microindel at any guide cut: consumed by the
+    # classification summary (MICROINDEL / EDITED_TOTAL rows); removed
+    # from the dict before serializing the result (internal, not in the JSON)
+    micro_ids = sorted(set(df_read["read_id"][df_read["category"] == "MICROINDEL"])
+                       ) if not df_read.empty else []
+
     return {
         "n_reads": n_reads,
         "n_sites": len(sites),
         "sites": [s.site_id for s in sites],
+        "microindel_read_ids": micro_ids,
         "alleles_display": alleles_display,
         "guides_not_found": not_found,
         "summary": df_sum.to_dict("records"),

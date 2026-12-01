@@ -59,6 +59,9 @@ setTimeout(() => {
     errores,
     clases_svg: cls.includes('<svg'),
     clases_barras: (cls.match(/<rect/g) || []).length,
+    clases_unedited: cls.includes('Unedited'),
+    clases_micro: cls.includes('MICROINDEL'),
+    clases_total: cls.includes('EDITED_TOTAL'),
     micro_svg: mic.includes('<svg'),
     deljunc_bloques: (dj.match(/aln-block/g) || []).length,
     deljunc_barra: (dj.match(/del-bar/g) || []).length,
@@ -82,6 +85,13 @@ JOB = {
             "summary": [
                 {"class": "WT", "description": "wild type", "reads": 50,
                  "frequency_pct": 50.0},
+                {"class": "MICROINDEL",
+                 "description": "Reads with microindels at a guide cut "
+                               "(no large deletion or inversion)",
+                 "reads": 10, "frequency_pct": 10.0},
+                {"class": "EDITED_TOTAL",
+                 "description": "Any edit (deletion + inversion + microindel)",
+                 "reads": 20, "frequency_pct": 20.0},
                 {"class": "CALIB_EXP_FP",
                  "description": "Expected false positives under H0",
                  "reads": 0.99, "frequency_pct": ""},
@@ -157,6 +167,10 @@ def test_job_page_js_renderiza_graficos(tmp_path):
     assert result["errores"] == [], f"errores JS: {result['errores']}"
     assert result["clases_svg"], "el gráfico de clases debe pintarse"
     assert result["clases_barras"] >= 2, "deben pintarse barras (WT + CALIB)"
+    # WT se muestra como "Unedited"; MICROINDEL y EDITED_TOTAL se pintan
+    assert result["clases_unedited"], "WT debe mostrarse como Unedited"
+    assert result["clases_micro"], "la fila MICROINDEL debe pintarse"
+    assert result["clases_total"], "la fila EDITED_TOTAL debe pintarse"
     assert result["micro_svg"], "el gráfico de microindels debe pintarse"
     # secuencia de la unión de deleciones recurrentes
     assert result["deljunc_bloques"] == 1, "debe haber 1 bloque de unión"

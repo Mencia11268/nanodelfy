@@ -11,7 +11,10 @@ Classes:
   OTHER               → imprecise indels / aberrant NHEJ / non-informative reads
 
 The four DEL_* subclasses are also grouped as "DEL_ANY" (total deletion
-efficiency), and all edits (DEL_* + INV) as "EDITED_ANY".
+efficiency), and large edits (DEL_* + INV) as "EDITED_ANY". When the
+per-guide microindel analysis is available, reads with a microindel and no
+large deletion/inversion are reported as "MICROINDEL" and all edits
+(DEL_* + INV + microindel) as "EDITED_TOTAL".
 
 NHEJ parameterization:
   - breakpoint_tolerance (tol_exact): window to call an EXACT deletion
@@ -1335,7 +1338,8 @@ def classify_read(ev: ReadEvidence, p: Params) -> Tuple[str, dict]:
 
 def run_classification(wt_records, edit_records, params: Params,
                        out_tsv: Path, out_summary: Path,
-                       out_xlsx: Optional[Path] = None) -> dict:
+                       out_xlsx: Optional[Path] = None,
+                       microindel_reads: Optional[set] = None) -> dict:
     ev = collect_evidence_from_records(wt_records, edit_records)
     rows = []
     counts = Counter()
@@ -1473,11 +1477,44 @@ def run_classification(wt_records, edit_records, params: Params,
     })
     rows_summary.append({
         "class": "EDITED_ANY",
-        "description": "Any edit (deletion + inversion)",
+        "description": "Any large edit (deletion + inversion)",
         "reads": edited_any,
         "frequency_pct": round(100 * edited_any / total, 3),
         "frequency_pct_informative": round(100 * edited_any / informative, 3),
     })
+    # Microindels (optional, from the per-guide microindel analysis): reads
+    # with a microindel at a guide cut that are not already a large deletion
+    # or inversion complete the editing total. They are reported as their
+    # own row and inside EDITED_TOTAL so that the two aggregates add up.
+    if microindel_reads:
+        class_by_read = {r["read_id"]: r["class"] for r in rows}
+        micro_extra = 0          # microindel reads not already DEL_*/INV
+        micro_extra_info = 0     # of those, the informative ones
+        for rid in microindel_reads:
+            c = class_by_read.get(rid)
+            if c is None or c in EDITED_CLASSES:
+                continue
+            micro_extra += 1
+            if c not in NON_INFORMATIVE_CLASSES:
+                micro_extra_info += 1
+        if micro_extra:
+            rows_summary.append({
+                "class": "MICROINDEL",
+                "description": "Reads with microindels at a guide cut "
+                               "(no large deletion or inversion)",
+                "reads": micro_extra,
+                "frequency_pct": round(100 * micro_extra / total, 3),
+                "frequency_pct_informative":
+                    round(100 * micro_extra_info / informative, 3),
+            })
+            rows_summary.append({
+                "class": "EDITED_TOTAL",
+                "description": "Any edit (deletion + inversion + microindel)",
+                "reads": edited_any + micro_extra,
+                "frequency_pct": round(100 * (edited_any + micro_extra) / total, 3),
+                "frequency_pct_informative":
+                    round(100 * (edited_any + micro_extra_info) / informative, 3),
+            })
     rows_summary.append({
         "class": "INFORMATIVE",
         "description": "Reads spanning the cut site (useful denominator)",

@@ -64,8 +64,10 @@
       <div class="info-box" style="margin-top: 16px;" data-i18n="summary_info">
         <b>DEL_ANY</b> = sum of all deletions (exact + imprecise).
         <b>EDITED_ANY</b> = large deletions and inversions detected
-        (DEL_ANY + INV). It does not include microindels; the editing
-        efficiency including microindels is reported separately in the
+        (DEL_ANY + INV). <b>MICROINDEL</b> = reads with microindels at a
+        guide cut (no large deletion or inversion). <b>EDITED_TOTAL</b> =
+        any edit: deletions + inversions + microindels
+        (EDITED_ANY + MICROINDEL). The per-site detail is in the
         microindels-per-cut-site section.
       </div>
     </div>
@@ -229,7 +231,11 @@
   const jobSample = "{{ job.sample_name }}";
   const jobCreated = "{{ job.created_at }}";
   // Descriptions come from the backend ('description' field)
-  const AGGREGATE = new Set(['DEL_ANY', 'EDITED_ANY', 'TOTAL']);
+  const AGGREGATE = new Set(['DEL_ANY', 'EDITED_ANY', 'MICROINDEL',
+                             'EDITED_TOTAL', 'TOTAL']);
+  // aggregates NOT drawn in the class chart: DEL_ANY / EDITED_ANY duplicate
+  // the base classes. MICROINDEL and EDITED_TOTAL are drawn on purpose.
+  const CHART_SKIP = new Set(['DEL_ANY', 'EDITED_ANY', 'TOTAL']);
 
   // ---------- i18n ----------
   const I18N = {
@@ -244,7 +250,9 @@
       comparison_info: "Reads (and frequency over the total classified reads) of each class in each sample, under the same analysis conditions.",
       summary_title: "Read classification summary",
       th_class: "Class", th_description: "Description", th_reads: "Reads", th_freq: "Frequency (%)",
-      summary_info: "<b>DEL_ANY</b> = sum of all deletions (exact + imprecise). <b>EDITED_ANY</b> = large deletions and inversions detected (DEL_ANY + INV). It does not include microindels; the editing efficiency including microindels is reported separately in the microindels-per-cut-site section.",
+      summary_info: "<b>DEL_ANY</b> = sum of all deletions (exact + imprecise). <b>EDITED_ANY</b> = large deletions and inversions detected (DEL_ANY + INV). <b>MICROINDEL</b> = reads with microindels at a guide cut (no large deletion or inversion). <b>EDITED_TOTAL</b> = any edit: deletions + inversions + microindels (EDITED_ANY + MICROINDEL). The per-site detail is in the microindels-per-cut-site section.",
+      cls_names: { WT: 'Unedited', WT_PARTIAL: 'Unedited (partial)',
+                   WT_TRUNCATED: 'Unedited (truncated)', WT_ANY: 'Unedited (all)' },
       chart_title: "Chart: class distribution",
       deljunc_title: "Recurrent deletions: junction sequence",
       deljunc_info: "For each recurrent deletion junction (grouping reads with the same breakpoints and the same junction pattern, from most to least frequent) the observed sequence around the cut points is shown: 30 nt towards 5' and 30 nt towards 3' with the deletion bar in between. In <span class=\"aln-d\">crossed-out red</span>, flank bases that the read additionally has deleted; in <span class=\"aln-i\">blue</span>, bases inserted at the junction (NHEJ) or in the flanks. Flank events shorter than 3 nt are filtered as sequencing noise. In templated insertions (copies of the deleted region), edge bases that homopolymer noise adds as compensation are trimmed (e.g. an AAA read as AA), so that the same variant is not split into several groups. Junctions whose deletion is not fully observed in the alignment (partial reads) are not shown in this chart. Only junctions seen in at least 6 reads are displayed.",
@@ -306,7 +314,9 @@
       comparison_info: "Lecturas (y frecuencia sobre el total de lecturas clasificadas) de cada clase en cada muestra, con las mismas condiciones de análisis.",
       summary_title: "Resumen de clasificación",
       th_class: "Clase", th_description: "Descripción", th_reads: "Lecturas", th_freq: "Frecuencia (%)",
-      summary_info: "<b>DEL_ANY</b> = suma de todas las deleciones (exactas + imprecisas). <b>EDITED_ANY</b> = deleciones grandes e inversiones detectadas (DEL_ANY + INV). No incluye microindels; la eficiencia de edición con microindels se reporta aparte en la sección de microindels por sitio de corte.",
+      summary_info: "<b>DEL_ANY</b> = suma de todas las deleciones (exactas + imprecisas). <b>EDITED_ANY</b> = deleciones grandes e inversiones detectadas (DEL_ANY + INV). <b>MICROINDEL</b> = lecturas con microindels en un corte de guía (sin deleción grande ni inversión). <b>EDITED_TOTAL</b> = edición total: deleciones + inversiones + microindels (EDITED_ANY + MICROINDEL). El detalle por sitio de corte está en la sección de microindels.",
+      cls_names: { WT: 'Sin editar', WT_PARTIAL: 'Sin editar (parcial)',
+                   WT_TRUNCATED: 'Sin editar (truncada)', WT_ANY: 'Sin editar (todas)' },
       chart_title: "Gráfico: distribución de clases",
       deljunc_title: "Deleciones recurrentes: secuencia de la unión",
       deljunc_info: "Para cada unión deleción recurrente (agrupando lecturas con los mismos breakpoints y el mismo patrón de unión, de más a menos frecuente) se muestra la secuencia observada alrededor de los puntos de corte: 30 nt hacia 5' y 30 nt hacia 3' con la barra de la deleción en medio. En <span class=\"aln-d\">rojo tachado</span>, bases de los flancos que la lectura además tiene deleciones; en <span class=\"aln-i\">azul</span>, bases insertadas en la unión (NHEJ) o en los flancos. Los eventos de flanco menores de 3 nt se filtran como ruido de secuenciación. En las inserciones templadas (copias de la región deleción) se recortan las bases de los bordes que el ruido de homopolímero añade como compensación (p. ej. un AAA leído como AA), de modo que la misma variante no se parte en varios grupos. Las uniones cuya deleción no se observa completa en el alineamiento (lecturas parciales) no se muestran en este gráfico. Solo se muestran las uniones vistas en al menos 6 lecturas.",
@@ -362,6 +372,12 @@
   let LANG = localStorage.getItem("nanodelfy_lang") || "en";
   if (!I18N[LANG]) LANG = "en";
   function t(key) { return I18N[LANG][key]; }
+  // Display names for class codes ("WT" → "Unedited"). Only the web page
+  // labels change: TSV/JSON files keep the original codes.
+  function clsLabel(c) {
+    const names = (I18N[LANG] || I18N.en).cls_names || {};
+    return names[c] || c;
+  }
   function tf(key, vars) {
     let s = t(key);
     for (const k in (vars || {})) s = s.split("{" + k + "}").join(String(vars[k]));
@@ -434,13 +450,14 @@
   const CLS_COLORS = {
     WT: '#10b981', DEL_EXACT: '#ef4444', DEL_ANY: '#ef4444',
     EDITED_ANY: '#2563eb', INV: '#8b5cf6', TOTAL: '#6b7280',
+    MICROINDEL: '#f59e0b', EDITED_TOTAL: '#0891b2',
   };
 
   function renderClassChart(summary) {
     const rows = (summary || [])
-      .filter(r => !AGGREGATE.has(r['class']) && r['class'] !== 'TOTAL')
+      .filter(r => !CHART_SKIP.has(r['class']) && r['class'] !== 'TOTAL')
       .map(r => ({
-        label: r['class'],
+        label: clsLabel(r['class']),
         value: toNum(r.reads),
         pct: toNum(r.frequency_pct) ?? 0,
         color: CLS_COLORS[r['class']] || '#f59e0b',
@@ -579,7 +596,7 @@
       const cls = row['class'];
       const fp = toNum(row.frequency_pct);
       tr.innerHTML = `
-        <td><span class="cls-${cls}">${cls}</span></td>
+        <td><span class="cls-${cls}">${esc(clsLabel(cls))}</span></td>
         <td>${row.description || ''}</td>
         <td class="num">${row.reads}</td>
         <td class="num">${fp === null ? t('na') : fp.toFixed(2)}</td>`;
@@ -639,7 +656,7 @@
       + '</tr></thead><tbody>';
     classes.forEach(c => {
       html += `<tr${AGGREGATE.has(c) ? ' style="font-weight:bold;"' : ''}>`
-        + `<td><span class="cls-${c}">${c}</span></td>`;
+        + `<td><span class="cls-${c}">${esc(clsLabel(c))}</span></td>`;
       maps.forEach(mm => {
         const r = mm[c];
         const fp = r ? toNum(r.frequency_pct) : null;
