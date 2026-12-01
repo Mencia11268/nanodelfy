@@ -3,6 +3,17 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning [SemVer](https://semver.org/).
 
+## [1.3.2] — 2026-12-01
+
+### Fixed
+
+- Results page: in samples with allelic backgrounds, a JavaScript error
+  (`job is not defined`) interrupted the rendering of the microindels bar
+  chart and the "Recurrent indels per guide: sequence" alignment, so both
+  disappeared from the output (the per-site table was still shown). The
+  job parameters are now read from the stored job and each chart renders
+  independently, so one failing section can no longer hide the others.
+
 ## [1.3.1] — 2026-11-30
 
 ### Changed

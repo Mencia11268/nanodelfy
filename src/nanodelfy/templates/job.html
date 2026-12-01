@@ -220,7 +220,7 @@
   </div>
 </div>
 
-<footer data-i18n="footer">nanodelfy · 100% local execution · v1.3.1</footer>
+<footer data-i18n="footer">nanodelfy · 100% local execution · v1.3.2</footer>
 
 <script>
   const jobId = "{{ job_id }}";
@@ -278,7 +278,7 @@
         "<b>File → Load from File</b> → <code>{sample}.WT.bam</code>",
         "To validate the exact deletion: load <code>amplicon_EDIT.fa</code> as genome and open <code>{sample}.EDIT.bam</code> on top."
       ],
-      footer: "nanodelfy · 100% local execution · v1.3.1",
+      footer: "nanodelfy · 100% local execution · v1.3.2",
       pill_running: "running", pill_done: "done", pill_error: "error",
       sample_fallback: "sample", na: "n/a",
       micro_missing: "<b>Warning:</b> these guides are NOT located in the WT amplicon (not shown in the table): <b>{g}</b>. Check that the sequence matches the wild-type allele (not the edited one) and that it does not span the deletion junction.",
@@ -340,7 +340,7 @@
         "<b>File → Load from File</b> → <code>{sample}.WT.bam</code>",
         "Para validar la deleción exacta: carga <code>amplicon_EDIT.fa</code> como genoma y abre <code>{sample}.EDIT.bam</code> encima."
       ],
-      footer: "nanodelfy · ejecución 100% local · v1.3.1",
+      footer: "nanodelfy · ejecución 100% local · v1.3.2",
       pill_running: "en marcha", pill_done: "completado", pill_error: "error",
       sample_fallback: "muestra", na: "n/d",
       micro_missing: "<b>Atención:</b> estas guías NO se localizan en el amplicón WT (no se muestran en la tabla): <b>{g}</b>. Comprueba que la secuencia corresponde al alelo salvaje (no al editado) y que no atraviesa la unión de la deleción.",
@@ -569,6 +569,7 @@
   let dlMulti = false;       // new format (several samples per job)
   let resultsShown = false;
   let currentSample = 0;
+  let jobData = null;        // last job JSON (params of the run)
 
   function dlHref(i, kind) {
     return dlMulti
@@ -723,11 +724,15 @@
         document.getElementById('backgrounds-table-wrap').innerHTML = html;
         const info = document.querySelector('#backgrounds-section .info-box');
         info.innerHTML = t('backgrounds_info');
-        const p = job.params || {};
+        const p = (jobData && jobData.params) || {};
         document.getElementById('background-freq').textContent = p.snp_min_alt_freq ?? '0.2';
         document.getElementById('background-depth').textContent = p.snp_min_depth ?? 10;
       }
-      renderMicroChart(res.microindels);
+      try {
+        renderMicroChart(res.microindels);
+      } catch (e) {
+        console.error('renderMicroChart', e);
+      }
       try {
         renderIndelSeq(res.microindels);
       } catch (e) {
@@ -741,6 +746,7 @@
 
   function showResults(job) {
     resultsShown = true;
+    jobData = job;
     document.getElementById('results-section').style.display = '';
     // samples: new format ({samples: [{name, result}]}) or old one
     // (direct result of a single sample)
