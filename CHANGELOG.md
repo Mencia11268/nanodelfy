@@ -5,6 +5,19 @@ Versioning [SemVer](https://semver.org/).
 
 ## [1.3.2] — 2026-12-01
 
+### Changed
+
+- "Recurrent indels per guide: sequence" chart: messy NHEJ junctions are
+  now canonicalized. When an insertion is followed by further indel
+  events separated only by short matched blocks (≤10 nt), the aligner
+  had simply anchored pieces of the inserted sequence wherever it found
+  local matches; now everything from the first inserted base up to the
+  crossed-out bases of the next deletion is merged into ONE insertion
+  (the interleaved matched bases are absorbed into the blue sequence),
+  and the deletion is kept as a separate crossed-out event. Reads with
+  the same repair group into the same allele regardless of how the
+  aligner split them.
+
 ### Added
 
 - Classification summary and "Chart: class distribution": two new rows —

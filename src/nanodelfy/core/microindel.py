@@ -253,6 +253,11 @@ class IndelEvent:
     length: int
     ins_seq: str = ""
     mean_q: Optional[float] = None
+    # I only (canonical form): reference coordinate where the read resumes
+    # matching AFTER the insertion. Equals ref_start when the insertion
+    # absorbed nothing; greater when the canonicalization merged the short
+    # matched blocks that follow it into the inserted sequence.
+    ref_end: Optional[int] = None
 
     def __str__(self):
         if self.op == "D":
@@ -534,6 +539,82 @@ def normalize_events(events: List[IndelEvent], ref_seq: str) -> List[IndelEvent]
     return out
 
 
+# Matched reference block absorbed into a junction insertion when it
+# separates an insertion from the next indel event (anything longer is
+# reliable evidence of retention and stays black).
+_MERGE_MAX_GAP = 10
+
+
+def merge_scattered_insertions(events: List[IndelEvent], ref_seq: str,
+                                max_gap: int = _MERGE_MAX_GAP
+                                ) -> List[IndelEvent]:
+    """Canonical form of a messy NHEJ junction.
+
+    When an insertion is followed by further indel events separated only
+    by SHORT matched blocks, the aligner has simply anchored pieces of an
+    inserted sequence wherever it found local matches: the split is
+    arbitrary and two alignments of the same repair can be scattered
+    differently. All events from the first insertion up to the next
+    deletion (the crossed-out bases) - or up to a matched block longer
+    than ``max_gap`` - are merged into ONE insertion whose sequence
+    includes the interleaved matched bases. The deletion that closes the
+    cluster is kept as a separate event (crossed-out bases).
+
+    The merged insertion records in ``ref_end`` the reference coordinate
+    where the read resumes matching, so the renderer skips the absorbed
+    reference bases (they are shown inside the blue insertion, not again
+    as black).
+    """
+    evs = sorted(events, key=lambda e: (e.ref_start, 0 if e.op == "I" else 1))
+    out: List[IndelEvent] = []
+    cur: Optional[IndelEvent] = None   # insertion being merged into
+    cursor = 0                          # ref position after the last piece
+    q_sum = 0.0                         # weighted mean quality accumulator
+    q_w = 0
+
+    def _close(ref_end: int):
+        cur.length = len(cur.ins_seq)
+        cur.mean_q = (q_sum / q_w) if q_w else None
+        cur.ref_end = ref_end
+        out.append(cur)
+
+    for ev in evs:
+        if cur is not None:
+            gap = ev.ref_start - cursor
+            if 0 <= gap <= max_gap:
+                # absorb the matched block between the events
+                cur.ins_seq += ref_seq[cursor:ev.ref_start]
+                if ev.op == "I":
+                    if ev.mean_q is not None:
+                        q_sum += ev.mean_q * ev.length
+                        q_w += ev.length
+                    cur.ins_seq += ev.ins_seq
+                    cursor = ev.ref_start
+                    continue
+                # a deletion closes the cluster: crossed-out bases stay
+                _close(ev.ref_start)
+                cur = None
+                out.append(IndelEvent("D", ev.ref_start, ev.length, "",
+                                      ev.mean_q))
+                cursor = ev.ref_start + ev.length
+                continue
+            _close(cursor)
+            cur = None
+        if ev.op == "I":
+            cur = IndelEvent("I", ev.ref_start, ev.length, ev.ins_seq,
+                             ev.mean_q)
+            q_sum = (ev.mean_q or 0) * ev.length
+            q_w = ev.length if ev.mean_q is not None else 0
+            cursor = ev.ref_start
+        else:
+            out.append(IndelEvent("D", ev.ref_start, ev.length, "",
+                                  ev.mean_q))
+            cursor = ev.ref_start + ev.length
+    if cur is not None:
+        _close(cursor)
+    return out
+
+
 # ---------------------------------------------------------------- classification
 
 CATEGORIES = ["NO_INDEL", "MICROINDEL", "OTHER_INDEL", "LARGE_DEL",
@@ -639,10 +720,20 @@ def _allele_segments(ref_seq: str, lo: int, hi: int,
         {"t": "m", "seq": ...} bases shared with the reference
         {"t": "d", "seq": ...} reference bases DELETED in the read
         {"t": "i", "seq": ...} INSERTED bases (not in the reference)
+
+    Insertions whose 5th field ``ref_end`` is greater than their position
+    have absorbed short matched blocks into their sequence (messy NHEJ
+    junction canonicalization): those reference bases are drawn inside
+    the blue insertion, not again as a black block.
     """
     segs: List[dict] = []
     cursor = lo
-    for op, rpos, length, ins in sorted(evs, key=lambda e: e[1]):
+    # events arrive as 5-tuples (op, rpos, length, ins, ref_end) from the
+    # allele canonicalization, or as legacy 4-tuples from the large
+    # deletion junction patterns (no absorbed reference bases there)
+    evs = [e if len(e) > 4 else (e[0], e[1], e[2], e[3], None) for e in evs]
+    for op, rpos, length, ins, ref_end in sorted(
+            evs, key=lambda e: (e[1], 0 if e[0] == "I" else 1)):
         if op == "D":
             a, b = max(lo, rpos), min(hi, rpos + length)
             if b > a:
@@ -654,7 +745,9 @@ def _allele_segments(ref_seq: str, lo: int, hi: int,
             if rpos > cursor:
                 segs.append({"t": "m", "seq": ref_seq[cursor:rpos]})
             segs.append({"t": "i", "seq": ins or ""})
-            cursor = rpos
+            # merged insertion: the reference bases it absorbed are shown
+            # inside the blue sequence, not again as a black block
+            cursor = max(cursor, ref_end if ref_end is not None else rpos)
     if cursor < hi:
         segs.append({"t": "m", "seq": ref_seq[cursor:hi]})
     return segs
@@ -739,8 +832,9 @@ def run_microindel_analysis(
                          and e.ref_start + e.length > lo)
                         or (e.op == "I" and lo <= e.ref_start <= hi))]
                     patterns.append(tuple(sorted(
-                        (e.op, e.ref_start, e.length, e.ins_seq)
-                        for e in normalize_events(inside_h, ref_seq))))
+                        (e.op, e.ref_start, e.length, e.ins_seq, e.ref_end)
+                        for e in merge_scattered_insertions(
+                            normalize_events(inside_h, ref_seq), ref_seq))))
                 if len(set(patterns)) > 1:
                     discordant = True
             if discordant:
@@ -762,9 +856,10 @@ def run_microindel_analysis(
             st = site_stats[s.site_id]
             st[call.category] += 1
             if call.category == "MICROINDEL" and call.events:
-                evs = normalize_events(call.events, ref_seq)
-                key = tuple((e.op, e.ref_start, e.length, e.ins_seq)
-                           for e in evs)
+                evs = merge_scattered_insertions(
+                    normalize_events(call.events, ref_seq), ref_seq)
+                key = tuple((e.op, e.ref_start, e.length, e.ins_seq,
+                             e.ref_end) for e in evs)
                 allele_counter[(s.site_id, key)] += 1
                 allele_reads[(s.site_id, key)].append(name)
                 max_len = max((e.length for e in evs), default=0)
@@ -877,9 +972,9 @@ def run_microindel_analysis(
             "pct_of_evaluable": f"{100 * n / ev_total:.2f}" if ev_total else "n/a",
             "events": "; ".join(
                 f"{'DEL' if op == 'D' else 'INS'}{length}nt@ref{rpos + 1}"
-                for op, rpos, length, ins in evs),
+                for op, rpos, length, ins, ref_end in evs),
             "insertion_sequence": " | ".join(
-                ins for op, rpos, length, ins in evs if op == "I"),
+                ins for op, rpos, length, ins, ref_end in evs if op == "I"),
             "ref_context_(cut±30)": ref_win,
             "RECONSTRUCTED_from_ref_context_(cut±30)": read_win_txt,
             "read_ids": ",".join(allele_reads[(site_id, key)][:20]),
