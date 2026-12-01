@@ -481,8 +481,30 @@ def _junction_pattern(aln, d_start: int, d_end: int, wt_seq: str,
             losses3=_flank_losses(ops, c_end, c_end + 12, wt_seq,
                                   junc3, "3"))
 
+    # 3'-most placement of the junction. When the exact position of the
+    # deletion is ambiguous (microhomology: the read sequence is identical
+    # with the cluster shifted), the aligner leaves it at the 5'-most
+    # possible position. The cluster is shifted right while the read is
+    # unchanged, so the ambiguous bases stay on the 5' side of the
+    # deletion (kept in the flank) and the bar is drawn as close as
+    # possible to the downstream cut. A junction insertion shifts with
+    # the cluster only if it can absorb the moved base (its first base
+    # equals the base leaving the flank3).
+    if wt_seq:
+        while (c_start < c_end and c_end < len(wt_seq)
+               and wt_seq[c_start] == wt_seq[c_end]
+               and (not junction_insertion
+                    or junction_insertion[0] == wt_seq[c_end])):
+            if junction_insertion:
+                junction_insertion = (junction_insertion[1:]
+                                      + junction_insertion[0])
+            c_start += 1
+            c_end += 1
+
     flanks = []
-    for op, rpos, length, qs in ops:
+    for i, (op, rpos, length, qs) in enumerate(ops):
+        if lo <= i <= hi:
+            continue          # ops of the junction cluster itself
         if op not in ("D", "I"):
             continue
         in_5p = c_start - flank <= rpos < c_start

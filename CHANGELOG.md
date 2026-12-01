@@ -22,6 +22,17 @@ Versioning [SemVer](https://semver.org/).
   the downstream cut region. Equivalent indels still group into the same
   allele.
 
+- The same 3'-most placement now applies to large deletions: the junction
+  cluster (the bar of the "Recurrent deletions: junction sequence" chart)
+  is shifted to its rightmost possible position while the read sequence
+  is unchanged (microhomology at the junction, e.g. the repeated FRT
+  core), and the junction insertion rotates with it when it can absorb
+  the moved base. Reads that used to show the deletion starting a few
+  bases before the cut now show it at (or as close as possible to) the
+  downstream cut. Junction grouping is preserved: the cluster interval
+  was never part of the grouping key, and the cluster's own CIGAR
+  operations are now excluded from the flank events.
+
 ### Fixed
 
 - Results page: in samples with allelic backgrounds, a JavaScript error
