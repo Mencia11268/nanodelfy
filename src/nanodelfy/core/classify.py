@@ -467,6 +467,40 @@ def _junction_pattern(aln, d_start: int, d_end: int, wt_seq: str,
         qs for op, rpos, length, qs in ops[lo:hi + 1]
         if op == "I" or (op == "M" and qs != wt_seq[rpos:rpos + length]))
 
+    # Short MATCHED M between the cluster and a flank deletion (read
+    # structure D-M-D): the aligner anchors those read bases on the
+    # reference, but at a junction between two deletions they are
+    # indistinguishable from an NHEJ insertion (the read sequence is the
+    # same). They are absorbed into the junction insertion (blue).
+    ins_from_m = False
+    while (lo - 2 >= 0 and wt_seq
+           and ops[lo - 1][0] == "M" and ops[lo - 1][2] <= 10
+           and ops[lo - 2][0] == "D" and ops[lo - 2][2] >= 3
+           and ops[lo - 1][1] + ops[lo - 1][2] == c_start
+           and ops[lo - 2][1] >= d_start - 60
+           and ops[lo - 1][3] == wt_seq[ops[lo - 1][1]:
+                                         ops[lo - 1][1] + ops[lo - 1][2]]):
+        junction_insertion = ops[lo - 1][3] + junction_insertion
+        c_start = ops[lo - 1][1]
+        lo -= 1
+        ins_from_m = True
+
+    # 3'-most placement of the D|insertion boundary (bases that could be
+    # attributed to the insertion or kept on the 5' flank stay on the 5'
+    # side, as in the microindel alignments): while the first base of the
+    # absorbed insertion equals the first base of the flank deletion, the
+    # read is identical with that base kept and both the flank deletion
+    # and the bar shifted one base to the right.
+    flank_d_new_start = None
+    if ins_from_m and junction_insertion:
+        d_s = ops[lo - 1][1]
+        while (c_start < c_end and junction_insertion
+               and wt_seq[d_s] == junction_insertion[0]):
+            junction_insertion = junction_insertion[1:]
+            c_start += 1
+            d_s += 1
+        flank_d_new_start = d_s
+
     # compensation bases at the edges of a templated insertion: if the
     # insertion core is a copy of the deleted region, the extra edge
     # bases (homopolymer noise shifting the aligner anchor) are not real
@@ -507,6 +541,8 @@ def _junction_pattern(aln, d_start: int, d_end: int, wt_seq: str,
             continue          # ops of the junction cluster itself
         if op not in ("D", "I"):
             continue
+        if flank_d_new_start is not None and i == lo - 1:
+            rpos = flank_d_new_start   # 3'-most placement (see above)
         in_5p = c_start - flank <= rpos < c_start
         in_3p = c_end <= rpos <= c_end + flank
         if length >= 3 and (in_5p or in_3p):

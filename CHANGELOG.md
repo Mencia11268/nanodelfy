@@ -22,6 +22,21 @@ Versioning [SemVer](https://semver.org/).
   the downstream cut region. Equivalent indels still group into the same
   allele.
 
+- "Recurrent deletions: junction sequence" chart: short matched sequences
+  between two deletions at a junction (a small flank deletion on one side
+  and the large deletion on the other) are now reported as an NHEJ
+  junction insertion (blue) instead of drawn as matched reference bases
+  (black). At such a junction the read is identical either way, but the
+  aligner's anchoring is arbitrary, so the insertion is the informative
+  interpretation. The ambiguous boundary base — attributable to either the
+  5' flank or the insertion — stays on the 5' side (black), exactly as in
+  the microindels chart, and the reference positions of the inserted bases
+  join the deleted region (the bar grows accordingly). Because the
+  grouping key now contains the observed insertion sequence, reads that
+  the old key lumped into one group (it ignored those bases) split into
+  one group per observed insertion form, each still subject to the
+  6-read display threshold.
+
 - The same 3'-most placement now applies to large deletions: the junction
   cluster (the bar of the "Recurrent deletions: junction sequence" chart)
   is shifted to its rightmost possible position while the read sequence
