@@ -901,6 +901,14 @@ def run_microindel_analysis(
             "cut_1based": s.cut_1based,
             "ref": ref_seq[lo:hi],
             "cut_rel": s.cut_pos - lo,     # cut position within the window
+            # guide protospacer and cut span (0-based, within the window),
+            # so the page can highlight them on the reference row
+            "guide_rel": s.protospacer_start - lo,
+            "guide_len": len(s.guide_seq),
+            "guide_strand": s.strand,
+            "cut_span_rel": ([s.cut_pos - lo, s.cut_pos - lo + 1]
+                             if s.cut_region[0] == s.cut_region[1]
+                             else [s.cut_region[0] - lo, s.cut_region[1] - lo]),
             "alleles": [
                 {"allele": r["allele"].split("|")[-1], "n_reads": r["n_reads"],
                  "pct": r["pct_of_evaluable"], "events": r["events"],

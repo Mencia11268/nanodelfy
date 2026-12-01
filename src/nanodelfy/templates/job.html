@@ -124,7 +124,9 @@
         Alignment of the recurrent alleles (&ge;3 reads, up to 8 per guide)
         against the reference around the cut (±30 nt). In <span class="aln-d">red</span>,
         reference bases absent from the read; in <span class="aln-i">blue</span>,
-        inserted bases; the cut is highlighted in the reference row.
+        inserted bases. On the reference row, the guide protospacer is
+        <span class="aln-g">underlined in violet</span> and the cut position
+        (or 5-nt cut region, cas12a) is highlighted in yellow.
         The sequence is reconstructed from the reference, it is not read
         directly from the read.
       </div>
@@ -252,7 +254,7 @@
       th_site_large: "Site in large deletion",
       micro_info: "<b>Evaluable</b> = reads that span the cut window without being affected by a structural deletion. 1-nt indels include Nanopore noise: check the allele table and the mean quality of the events before attributing them to NHEJ.",
       indelseq_title: "Recurrent indels per guide: sequence",
-      indelseq_info: "Alignment of the recurrent alleles (≥3 reads, up to 8 per guide) against the reference around the cut (±30 nt). In <span class=\"aln-d\">red</span>, reference bases absent from the read; in <span class=\"aln-i\">blue</span>, inserted bases; the cut is highlighted in the reference row. The sequence is reconstructed from the reference, it is not read directly from the read.",
+      indelseq_info: "Alignment of the recurrent alleles (≥3 reads, up to 8 per guide) against the reference around the cut (±30 nt). In <span class=\"aln-d\">red</span>, reference bases absent from the read; in <span class=\"aln-i\">blue</span>, inserted bases. On the reference row, the guide protospacer is <span class=\"aln-g\">underlined in violet</span> and the cut position (or 5-nt cut region, cas12a) is highlighted in yellow. The sequence is reconstructed from the reference, it is not read directly from the read.",
       indelseq_empty: "No recurrent alleles with at least 3 reads were found at any guide cut in this sample, so there are no sequences to display. Check the per-site table: if there are evaluable reads but no microindels, the guides cut efficiently with no detectable editing (or events stay below the noise-calibration threshold).",
       backgrounds_title: "Allelic backgrounds detected (SNPs)",
       backgrounds_info: "Allelic backgrounds are inferred from SNPs shared by groups of reads (minimum frequency <span id=\"background-freq\"></span>, minimum depth <span id=\"background-depth\"></span>): they allow attributing each microindel to its allele of origin when the patient is heterozygous in the amplicon. \"background_noise\" groups reads without a clear background.",
@@ -314,7 +316,7 @@
       th_site_large: "Sitio en deleción grande",
       micro_info: "<b>Evaluables</b> = lecturas que atraviesan la ventana del corte sin estar afectadas por una deleción estructural. Los indels de 1 nt incluyen ruido Nanopore: consulta la tabla de alelos y la calidad media de los eventos antes de atribuirlos a NHEJ.",
       indelseq_title: "Indels recurrentes por guía: secuencia",
-      indelseq_info: "Alineamiento de los alelos recurrentes (≥3 lecturas, hasta 8 por guía) contra la referencia alrededor del corte (±30 nt). En <span class=\"aln-d\">rojo</span>, bases de la referencia ausentes en la lectura; en <span class=\"aln-i\">azul</span>, bases insertadas; el corte está resaltado en la fila de referencia. La secuencia se reconstruye desde la referencia, no se lee directamente de la lectura.",
+      indelseq_info: "Alineamiento de los alelos recurrentes (≥3 lecturas, hasta 8 por guía) contra la referencia alrededor del corte (±30 nt). En <span class=\"aln-d\">rojo</span>, bases de la referencia ausentes en la lectura; en <span class=\"aln-i\">azul</span>, bases insertadas. En la fila de referencia, el protospacer de la guía está <span class=\"aln-g\">subrayado en violeta</span> y la posición de corte (o región de corte de 5 nt, cas12a) resaltada en amarillo. La secuencia se reconstruye desde la referencia, no se lee directamente de la lectura.",
       indelseq_empty: "No se encontraron alelos recurrentes con al menos 3 lecturas en ningún corte de guía de esta muestra, por lo que no hay secuencias que mostrar. Consulta la tabla por sitio: si hay lecturas evaluables pero sin microindels, las guías cortan sin edición detectable (o los eventos quedan por debajo del umbral de calibración del ruido).",
       backgrounds_title: "Fondos alélicos detectados (SNPs)",
       backgrounds_info: "Los fondos alélicos se infieren de los SNPs compartidos por grupos de lecturas (frecuencia mínima <span id=\"background-freq\"></span>, profundidad mínima <span id=\"background-depth\"></span>): permiten atribuir cada microindel al alelo de origen cuando el paciente es heterocigoto en el amplicón. «background_noise» agrupa lecturas sin fondo claro.",
@@ -523,11 +525,35 @@
     let html = '';
     list.forEach(b => {
       html += `<div class="aln-block"><h3>${esc(b.site)} · ${t('th_cut').split(' (')[0]} ${esc(String(b.cut_1based))}</h3>`;
-      const cut = Math.max(0, Math.min(b.ref.length, toNum(b.cut_rel) ?? 0));
-      html += `<div class="aln-row"><div class="aln-label">${t('reference')}</div><div class="aln">` +
-        esc(b.ref.slice(0, cut)) +
-        `<span class="aln-cut">${esc(b.ref[cut] || '')}</span>` +
-        esc(b.ref.slice(cut + 1)) + `</div></div>`;
+      // reference row: guide protospacer underlined (violet), cut position
+      // (or 5-nt cut region for cas12a) highlighted in yellow
+      let cs = (Array.isArray(b.cut_span_rel) && b.cut_span_rel.length === 2)
+        ? [Math.max(0, toNum(b.cut_span_rel[0]) ?? 0),
+           Math.min(b.ref.length, toNum(b.cut_span_rel[1]) ?? 0)]
+        : null;
+      if (!cs || cs[1] <= cs[0]) {
+        const c = Math.max(0, Math.min(b.ref.length, toNum(b.cut_rel) ?? 0));
+        cs = [c, c + 1];
+      }
+      const gRel = toNum(b.guide_rel);
+      const gLen = toNum(b.guide_len) ?? 0;
+      const gs = (gRel === null) ? null
+        : [Math.max(0, gRel), Math.min(b.ref.length, gRel + gLen)];
+      let refHtml = '', openCls = null;
+      for (let i = 0; i < b.ref.length; i++) {
+        let cls = '';
+        if (gs && i >= gs[0] && i < gs[1]) cls += ' aln-g';
+        if (i >= cs[0] && i < cs[1]) cls += ' aln-cut';
+        cls = cls.trim();
+        if (cls !== openCls) {
+          if (openCls) refHtml += '</span>';
+          if (cls) refHtml += `<span class="${cls}">`;
+          openCls = cls || null;
+        }
+        refHtml += esc(b.ref[i]);
+      }
+      if (openCls) refHtml += '</span>';
+      html += `<div class="aln-row"><div class="aln-label">${t('reference')}</div><div class="aln">${refHtml}</div></div>`;
       b.alleles.forEach(a => {
         let seq = '';
         (a.segments || []).forEach(sg => {

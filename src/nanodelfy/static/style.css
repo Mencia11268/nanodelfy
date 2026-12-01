@@ -265,6 +265,7 @@ footer {
 .aln-d { color: #dc2626; text-decoration: line-through; }
 .aln-i { color: #2563eb; font-weight: 600; }
 .aln-cut { background: #fde68a; border-radius: 2px; }
+.aln-g { border-bottom: 2px solid #7c3aed; }
 
 @media (max-width: 640px) {
   .aln-label { flex: 0 0 110px; font-size: 10px; }

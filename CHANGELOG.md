@@ -5,6 +5,12 @@ Versioning [SemVer](https://semver.org/).
 
 ## [1.3.2] — 2026-12-01
 
+### Added
+
+- "Recurrent indels per guide: sequence" chart: the reference row now marks
+  the guide protospacer (violet underline) and the cut position — or the
+  5-nt cut region for staggered cas12a cuts — highlighted in yellow.
+
 ### Fixed
 
 - Results page: in samples with allelic backgrounds, a JavaScript error
