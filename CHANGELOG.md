@@ -11,6 +11,17 @@ Versioning [SemVer](https://semver.org/).
   the guide protospacer (violet underline) and the cut position — or the
   5-nt cut region for staggered cas12a cuts — highlighted in yellow.
 
+### Changed
+
+- Indel position normalization now resolves ambiguous indels (e.g. one
+  deleted base inside an "ATATAT" repeat, attributable to either side) at
+  their 3'-most possible position instead of the 5'-most one. Previously
+  the aligner's left-alignment was kept, so such deletions were drawn a few
+  bases before the cut; now the ambiguous bases stay on the 5' side of the
+  deletion and the deletion is drawn as close as possible to (or inside)
+  the downstream cut region. Equivalent indels still group into the same
+  allele.
+
 ### Fixed
 
 - Results page: in samples with allelic backgrounds, a JavaScript error

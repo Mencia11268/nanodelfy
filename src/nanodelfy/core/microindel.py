@@ -510,21 +510,26 @@ def _locate_in_fragment(aln, ref_pos: int) -> Optional[int]:
 
 def normalize_events(events: List[IndelEvent], ref_seq: str) -> List[IndelEvent]:
     """
-    Canonical (leftmost possible) representation of each event in repeated
-    contexts, so that equivalent indels group into the same allele.
+    Canonical representation of each event in repeated contexts, so that
+    equivalent indels group into the same allele. When the exact position
+    of an indel is ambiguous (e.g. one deleted base inside an "ATATAT"
+    run could be attributed to either side), the 3'-most possible position
+    is chosen: the ambiguous base stays on the 5' side of the deletion
+    (kept), and the deletion is drawn as close as possible to (or inside)
+    the downstream cut region.
     """
     out = []
     for ev in events:
         if ev.op == "D":
             s, L = ev.ref_start, ev.length
-            while s > 0 and ref_seq[s - 1] == ref_seq[s + L - 1]:
-                s -= 1
+            while s + L < len(ref_seq) and ref_seq[s] == ref_seq[s + L]:
+                s += 1
             out.append(IndelEvent("D", s, L, "", ev.mean_q))
         else:  # I
             pos, S = ev.ref_start, ev.ins_seq
-            while pos > 0 and S and S[-1] == ref_seq[pos - 1]:
-                S = S[-1] + S[:-1]
-                pos -= 1
+            while pos < len(ref_seq) and S and S[0] == ref_seq[pos]:
+                S = S[1:] + S[0]
+                pos += 1
             out.append(IndelEvent("I", pos, ev.length, S, ev.mean_q))
     return out
 
